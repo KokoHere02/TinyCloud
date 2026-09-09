@@ -2,7 +2,7 @@ package org.springframework.beans.factory.support;
 
 import java.lang.reflect.InvocationTargetException;
 
-import org.springframework.beans.BeanDefinition;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
 

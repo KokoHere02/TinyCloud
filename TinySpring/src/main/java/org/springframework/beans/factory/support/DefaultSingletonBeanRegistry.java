@@ -3,26 +3,23 @@ package org.springframework.beans.factory.support;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.springframework.beans.BeanDefinition;
-import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 /**
  * @author hch
  * @date 2026/9/9
  */
-public class DefaultSingletonBeanRegistry extends AbstractAutowireCapableBeanFactory implements BeanDefinitionRegistry{
-	private Map<String, BeanDefinition>  beanDefinitionMap = new HashMap<>();
+public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
+
+	private Map<String, Object> singletonObjects = new HashMap<>();
 
 	@Override
-	protected BeanDefinition getBeanDefinition(String name) {
-		BeanDefinition beanDefinition = beanDefinitionMap.get(name);
-		if (beanDefinition == null) throw new BeansException("No bean named " + name + "is defined");
-		return beanDefinition;
+	public Object getSingleton(String beanName) {
+		return singletonObjects.get(beanName);
 	}
 
-	@Override
-	public void registerBeanDefinition(String name, BeanDefinition beanDefinition) {
-		beanDefinitionMap.put(name, beanDefinition);
+	protected void addSingleton(String beanName, Object singletonObject) {
+		singletonObjects.put(beanName, singletonObject);
 	}
 
 }

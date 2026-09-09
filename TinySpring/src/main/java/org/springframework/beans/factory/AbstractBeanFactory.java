@@ -1,7 +1,7 @@
 package org.springframework.beans.factory;
 
-import org.springframework.beans.BeanDefinition;
-import org.springframework.beans.factory.config.DefaultSingletonBeanRegistry;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.support.DefaultSingletonBeanRegistry;
 
 /**
  * @author hch
@@ -10,7 +10,7 @@ import org.springframework.beans.factory.config.DefaultSingletonBeanRegistry;
 public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry implements BeanFactory {
 
 	@Override
-	public Object getBean(String name) {
+	public Object getBean(String name) throws InstantiationException, IllegalAccessException {
 		Object bean = getSingleton(name);
 
 		if (bean != null) {
@@ -18,7 +18,6 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 
 		BeanDefinition beanDefinition = getBeanDefinition(name);
-
 		return createBean(name, beanDefinition);
 	}
 

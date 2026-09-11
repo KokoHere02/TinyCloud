@@ -13,7 +13,7 @@ public class DefaultResourceLoader implements ResourceLoader{
 	@Override
 	public Resource getResource(String classPath) {
 		if (classPath.startsWith(CLASSPATH_URL_PREFIX)) {
-			return new ClassPathResource(classPath);
+			return new ClassPathResource(classPath.substring(CLASSPATH_URL_PREFIX.length()));
 		} else {
 			try {
 				return new UrlResource(new URL(classPath));

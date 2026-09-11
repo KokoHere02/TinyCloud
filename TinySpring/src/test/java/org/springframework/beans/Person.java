@@ -9,12 +9,22 @@ public class Person {
 
 	private Integer age;
 
+	private Car car;
+
 	public Person(String name, Integer age) {
 		this.name = name;
 		this.age = age;
 	}
 
 	public Person() {
+	}
+
+	public Car getCar() {
+		return car;
+	}
+
+	public void setCar(Car car) {
+		this.car = car;
 	}
 
 	public String getName() {
@@ -34,3 +44,4 @@ public class Person {
 	}
 
 }
+

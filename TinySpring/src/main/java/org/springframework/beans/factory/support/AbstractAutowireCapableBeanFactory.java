@@ -1,10 +1,18 @@
 package org.springframework.beans.factory.support;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 
+import org.apache.commons.beanutils.BeanUtils;
+import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
+
+import org.springframework.beans.PropertyValue;
+import org.springframework.beans.PropertyValues;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
+import org.springframework.core.convert.ConversionService;
 
 /**
  * @author hch
@@ -12,17 +20,47 @@ import org.springframework.beans.factory.AbstractBeanFactory;
  */
 public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFactory {
 
+	private InstantiationStrategy instantiationStrategy = new SimpleInstantiationStrategy();
+
 	@Override
 	protected Object createBean(String name, BeanDefinition beanDefinition) {
 		Object bean = null;
 
 		try {
-			bean = beanDefinition.getBeanClass().getDeclaredConstructor().newInstance();
-		} catch (InvocationTargetException | NoSuchMethodException | InstantiationException | IllegalAccessException e) {
+			bean = instantiationStrategy.instantiation(beanDefinition);
+			applyPropertyValues(name, bean, beanDefinition);
+		} catch (Exception e) {
 			throw new BeansException("Instantiation of bean failed", e);
 		}
 		addSingleton(name, bean);
 		return bean;
+	}
+
+	protected void applyPropertyValues(String beanName, Object bean, BeanDefinition beanDefinition) {
+		PropertyValues propertyValues = beanDefinition.getPropertyValues();
+		Object result = null;
+		for (PropertyValue propertyValue : propertyValues.getPropertyValueList()) {
+			String name = propertyValue.getName();
+			Object value = propertyValue.getValue();
+
+			Class<? extends Object> valueClass = value.getClass();
+			Field field = FieldUtils.getField(bean.getClass(), name, true);
+			Class<?> targetType = field.getType();
+
+			ConversionService conversionService =  getConversionService();
+			if (conversionService != null) {
+				if (conversionService.canConvert(valueClass, targetType)) {
+					result = conversionService.convert(value, targetType);
+				}
+			}
+
+			try {
+				BeanUtils.setProperty(bean, name, value);
+			} catch (Exception e) {
+				throw new BeansException("Error setting property values for bean: " + beanName, e);
+			}
+		}
+
 	}
 
 }

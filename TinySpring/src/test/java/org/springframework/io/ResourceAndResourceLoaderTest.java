@@ -1,42 +1,81 @@
 package org.springframework.io;
 
+import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.InputStream;
-
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import org.apache.commons.io.IOUtils;
-import org.junit.Assert;
+import org.junit.Rule;
 import org.junit.Test;
-
+import org.junit.rules.TemporaryFolder;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 
+import static org.junit.Assert.*;
+
 public class ResourceAndResourceLoaderTest {
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-	@Test
-	public void testResourceLoader() throws Exception {
-		DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
+    private final DefaultResourceLoader resourceLoader = new DefaultResourceLoader();
 
-		//加载classpath下的资源
-		Resource resource = resourceLoader.getResource("classpath:hello.txt");
-		InputStream inputStream = resource.getInputStream();
-		String content = IOUtils.toString(inputStream);
-		System.out.println(content);
-		Assert.assertEquals("hello world", content);
+    @Test
+    public void testResourceLoader() throws Exception {
+        Resource resource = resourceLoader.getResource("classpath:hello.txt");
+        assertTrue(resource instanceof ClassPathResource);
+        assertEquals("hello world", read(resource));
+    }
 
-		//加载文件系统资源
-		resource = resourceLoader.getResource("src/test/resources/hello.txt");
-		Assert.assertTrue(resource instanceof FileSystemResource);
-		inputStream = resource.getInputStream();
-		content = IOUtils.toString(inputStream);
-		System.out.println(content);
-		Assert.assertEquals("hello world",content);
+    @Test
+    public void shouldLoadFileSystemResource() throws Exception {
+        File file = createResourceFile();
+        Resource resource = resourceLoader.getResource(file.getAbsolutePath());
+        assertTrue(resource instanceof FileSystemResource);
+        assertEquals("hello world", read(resource));
+    }
 
-		//加载url资源
-		resource = resourceLoader.getResource("https://www.baidu.com");
-		Assert.assertTrue(resource instanceof UrlResource);
-		inputStream = resource.getInputStream();
-		content = IOUtils.toString(inputStream);
-		System.out.println(content);
-	}
+    @Test
+    public void shouldLoadUrlResourceWithoutExternalNetwork() throws Exception {
+        File file = createResourceFile();
+        Resource resource = resourceLoader.getResource(file.toURI().toURL().toExternalForm());
+        assertTrue(resource instanceof UrlResource);
+        assertEquals("hello world", read(resource));
+    }
+
+    @Test
+    public void shouldRecognizeHttpsResource() {
+        Resource resource = resourceLoader.getResource("https://example.com/hello.txt");
+        assertTrue(resource instanceof UrlResource);
+    }
+
+    @Test
+    public void shouldReportMissingClasspathResource() {
+        Resource resource = resourceLoader.getResource("classpath:missing-resource-for-test.txt");
+        FileNotFoundException exception = assertThrows(FileNotFoundException.class,
+                () -> read(resource));
+        assertTrue(exception.getMessage().contains("missing-resource-for-test.txt"));
+    }
+
+    @Test
+    public void shouldReportMissingFileSystemResource() {
+        File missing = new File(temporaryFolder.getRoot(), "missing.txt");
+        Resource resource = resourceLoader.getResource(missing.getAbsolutePath());
+        assertThrows(FileNotFoundException.class, () -> read(resource));
+    }
+
+    private File createResourceFile() throws Exception {
+        File file = temporaryFolder.newFile("hello world.txt");
+        Files.write(file.toPath(), "hello world".getBytes(StandardCharsets.UTF_8));
+        return file;
+    }
+
+    private String read(Resource resource) throws Exception {
+        try (InputStream inputStream = resource.getInputStream()) {
+            return IOUtils.toString(inputStream, StandardCharsets.UTF_8);
+        }
+    }
 }

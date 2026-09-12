@@ -1,57 +1,89 @@
 package org.springframework.beans;
 
-import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
-
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanReference;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
-/**
- * @author hch
- * @date 2026/9/11
- */
+import static org.junit.Assert.*;
+
 public class PopulateBeanWithPropertyValuesTest {
+    private DefaultListableBeanFactory beanFactory;
 
-	@Test
-	public void testPopulateBeanWithPropertyValues() throws Exception {
-		DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
-		PropertyValues propertyValues = new PropertyValues();
-		propertyValues.addPropertyValue(new PropertyValue("age", 18));
-		BeanDefinition beanDefinition = new BeanDefinition(Person.class, propertyValues);
-		beanFactory.registerBeanDefinition("person", beanDefinition);
+    @Before
+    public void setUp() {
+        beanFactory = new DefaultListableBeanFactory();
+    }
 
-		Person person = (Person) beanFactory.getBean("person");
-		System.out.println(person);
-		Assert.assertEquals(18, (int) person.getAge());
-	}
+    @Test
+    public void testPopulateBeanWithPropertyValues() throws Exception {
+        registerPerson(false);
+        Person person = (Person) beanFactory.getBean("person");
+        assertEquals("derek", person.getName());
+        assertEquals(Integer.valueOf(18), person.getAge());
+        assertNull(person.getCar());
+    }
 
-	@Test
-	public void testPopulateBeanWithBean() throws Exception {
-		DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+    @Test
+    public void testPopulateBeanWithBean() throws Exception {
+        // Definitions may be registered in either order before lookup.
+        registerPerson(true);
+        PropertyValues properties = new PropertyValues();
+        properties.addPropertyValue(new PropertyValue("brand", "porsche"));
+        beanFactory.registerBeanDefinition("car", new BeanDefinition(Car.class, properties));
+        Person person = (Person) beanFactory.getBean("person");
+        assertEquals("derek", person.getName());
+        assertEquals(Integer.valueOf(18), person.getAge());
+        assertNotNull(person.getCar());
+        assertEquals("porsche", person.getCar().getBrand());
+        assertSame(beanFactory.getBean("car"), person.getCar());
+        assertSame(person, beanFactory.getBean("person"));
+    }
 
-		//注册Car实例
-		PropertyValues propertyValuesForCar = new PropertyValues();
-		propertyValuesForCar.addPropertyValue(new PropertyValue("brand", "porsche"));
-		BeanDefinition carBeanDefinition = new BeanDefinition(Car.class, propertyValuesForCar);
-		beanFactory.registerBeanDefinition("car", carBeanDefinition);
+    @Test
+    public void shouldUseLatestValueForDuplicateProperty() throws Exception {
+        PropertyValues properties = new PropertyValues();
+        properties.addPropertyValue(new PropertyValue("age", 18));
+        properties.addPropertyValue(new PropertyValue("age", 20));
+        beanFactory.registerBeanDefinition("person", new BeanDefinition(Person.class, properties));
+        assertEquals(Integer.valueOf(20), ((Person) beanFactory.getBean("person")).getAge());
+    }
 
-		//注册Person实例
-		PropertyValues propertyValuesForPerson = new PropertyValues();
-		propertyValuesForPerson.addPropertyValue(new PropertyValue("name", "derek"));
-		propertyValuesForPerson.addPropertyValue(new PropertyValue("age", 18));
-		//Person实例依赖Car实例
-		propertyValuesForPerson.addPropertyValue(new PropertyValue("car", new BeanReference("car")));
-		BeanDefinition beanDefinition = new BeanDefinition(Person.class, propertyValuesForPerson);
-		beanFactory.registerBeanDefinition("person", beanDefinition);
+    @Test
+    public void shouldAllowEmptyPropertyValues() throws Exception {
+        beanFactory.registerBeanDefinition("person", new BeanDefinition(Person.class, new PropertyValues()));
+        Person person = (Person) beanFactory.getBean("person");
+        assertNull(person.getName());
+        assertNull(person.getAge());
+        assertNull(person.getCar());
+    }
 
-		Person person = (Person) beanFactory.getBean("person");
-		System.out.println(person);
-		Assert.assertEquals("derek", person.getName());
-		Assert.assertEquals(18, (int) person.getAge());
-		Car car = person.getCar();
-		Assert.assertNotNull(car);
-		Assert.assertEquals("porsche", car.getBrand());
-	}
+    @Test
+    public void shouldReportMissingDependencyAndAllowRetryAfterRegistration() throws Exception {
+        registerPerson(true);
+        BeansException exception = assertThrows(BeansException.class,
+                () -> beanFactory.getBean("person"));
+        Throwable cause = exception;
+        while (cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        assertTrue(cause instanceof BeansException);
+        assertTrue(cause.getMessage().contains("car"));
+        assertNull(beanFactory.getSingleton("person"));
 
+        beanFactory.registerBeanDefinition("car", new BeanDefinition(Car.class));
+        Person person = (Person) beanFactory.getBean("person");
+        assertSame(beanFactory.getBean("car"), person.getCar());
+    }
+
+    private void registerPerson(boolean withCar) {
+        PropertyValues properties = new PropertyValues();
+        properties.addPropertyValue(new PropertyValue("name", "derek"));
+        properties.addPropertyValue(new PropertyValue("age", 18));
+        if (withCar) {
+            properties.addPropertyValue(new PropertyValue("car", new BeanReference("car")));
+        }
+        beanFactory.registerBeanDefinition("person", new BeanDefinition(Person.class, properties));
+    }
 }

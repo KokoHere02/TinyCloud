@@ -10,4 +10,6 @@ public interface BeanDefinitionRegistry {
 
 	void registerBeanDefinition(String name, BeanDefinition beanDefinition);
 
+	boolean containsBeanDefinition(String beanName);
+
 }

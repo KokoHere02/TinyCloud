@@ -8,9 +8,37 @@ import org.springframework.beans.PropertyValues;
  */
 public class BeanDefinition {
 
+	public static String SCOPE_SINGLETON = "singleton";
+
+	public static String SCOPE_PROTOTYPE = "prototype";
+
 	private Class beanClass;
 
 	private PropertyValues propertyValues;
+
+	private String initMethodName;
+
+	private String scope = SCOPE_SINGLETON;
+
+	private boolean lazyInit=false;
+
+	private String destroyMethodName;
+
+	public boolean isLazyInit() {
+		return lazyInit;
+	}
+
+	public void setLazyInit(boolean lazyInit) {
+		this.lazyInit = lazyInit;
+	}
+
+	public String getScope() {
+		return scope;
+	}
+
+	public void setScope(String scope) {
+		this.scope = scope;
+	}
 
 	public BeanDefinition(Class beanClass, PropertyValues propertyValues) {
 		this.beanClass = beanClass;
@@ -19,6 +47,26 @@ public class BeanDefinition {
 
 	public BeanDefinition(Class beanClass) {
 		this.beanClass = beanClass;
+	}
+
+	public void setBeanClass(Class beanClass) {
+		this.beanClass = beanClass;
+	}
+
+	public String getInitMethodName() {
+		return initMethodName;
+	}
+
+	public void setInitMethodName(String initMethodName) {
+		this.initMethodName = initMethodName;
+	}
+
+	public String getDestroyMethodName() {
+		return destroyMethodName;
+	}
+
+	public void setDestroyMethodName(String destroyMethodName) {
+		this.destroyMethodName = destroyMethodName;
 	}
 
 	public Class getBeanClass() {

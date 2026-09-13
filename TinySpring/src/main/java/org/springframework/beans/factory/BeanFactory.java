@@ -8,7 +8,11 @@ package org.springframework.beans.factory;
  */
 public interface BeanFactory {
 
-	Object getBean(String name) throws InstantiationException, IllegalAccessException;
+	Object getBean(String name);
+
+	<T> T getBean(String name, Class<T> clazz);
+
+	<T> T getBean(Class<T> clazz);
 
 	boolean containsBean(String name);
 

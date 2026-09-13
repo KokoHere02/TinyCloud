@@ -40,7 +40,31 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 
 	@Override
 	public <T> Map<String, T> getBeansOfType(Class<T> type) throws BeansException {
-		return Map.of();
+		Map<String, T> result = new HashMap<>();
+		beanDefinitionMap.forEach((name, beanDefinition) -> {
+			Class beanClass = beanDefinition.getBeanClass();
+			if (beanClass.isAssignableFrom(type)) {
+				T bean = (T) getBean(name);
+				result.put(name, bean);
+			}
+		});
+		return result;
+	}
+
+	@Override
+	public <T> T getBean(Class<T> clazz) {
+		ArrayList<String> beanNames = new ArrayList<>();
+		for (Map.Entry<String, BeanDefinition> entry : beanDefinitionMap.entrySet()) {
+			BeanDefinition beanDefinition = entry.getValue();
+			if (beanDefinition.getBeanClass().isAssignableFrom(clazz)) {
+				beanNames.add(entry.getKey());
+			}
+		}
+		if (beanNames.size() == 1) {
+			return getBean(beanNames.get(0), clazz);
+		}
+		throw new BeansException(clazz + "expected single bean but found " +
+			beanNames.size() + ": " + beanNames);
 	}
 
 	@Override

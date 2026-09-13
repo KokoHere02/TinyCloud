@@ -1,6 +1,8 @@
 package org.springframework.beans.factory;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.BeansException;
@@ -15,6 +17,8 @@ import org.springframework.core.convert.ConversionService;
  * @date 2026/9/9
  */
 public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry implements ConfigurableBeanFactory {
+
+	private final List<BeanPostProcessor> beanPostProcessors = new ArrayList<>();
 
 	private ConversionService conversionService;
 
@@ -56,6 +60,11 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	}
 
 	@Override
+	public <T> T getBean(String name, Class<T> clazz) {
+		return(T) getBean(name);
+	}
+
+	@Override
 	public ConversionService getConversionService() {
 		return conversionService;
 	}
@@ -72,7 +81,8 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	@Override
 	public void addBeanPostProcessor(BeanPostProcessor beanPostProcessor) {
-
+		this.beanPostProcessors.remove(beanPostProcessor);
+		this.beanPostProcessors.add(beanPostProcessor);
 	}
 
 	@Override

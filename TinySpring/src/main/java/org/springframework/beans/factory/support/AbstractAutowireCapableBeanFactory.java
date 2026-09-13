@@ -1,14 +1,13 @@
 package org.springframework.beans.factory.support;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 
 import org.apache.commons.beanutils.BeanUtils;
-import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.PropertyValues;
+import org.springframework.beans.factory.AutowireCapableBeanFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
@@ -19,7 +18,7 @@ import org.springframework.core.convert.ConversionService;
  * @author hch
  * @date 2026/9/9
  */
-public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFactory {
+public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFactory implements AutowireCapableBeanFactory {
 
 	private InstantiationStrategy instantiationStrategy = new SimpleInstantiationStrategy();
 
@@ -39,6 +38,9 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	protected void applyPropertyValues(String beanName, Object bean, BeanDefinition beanDefinition) {
 		PropertyValues propertyValues = beanDefinition.getPropertyValues();
+		if (propertyValues == null) {
+			return;
+		}
 		Object result = null;
 		for (PropertyValue propertyValue : propertyValues.getPropertyValueList()) {
 			String name = propertyValue.getName();

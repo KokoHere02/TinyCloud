@@ -22,7 +22,13 @@ public class BeanDefinition {
 
 	private boolean lazyInit=false;
 
+	private boolean singleton = true;
+
 	private String destroyMethodName;
+
+	public boolean isSingleton() {
+		return this.singleton;
+	}
 
 	public boolean isLazyInit() {
 		return lazyInit;
@@ -42,11 +48,12 @@ public class BeanDefinition {
 
 	public BeanDefinition(Class beanClass, PropertyValues propertyValues) {
 		this.beanClass = beanClass;
-		this.propertyValues = propertyValues;
+		this.propertyValues = propertyValues != null ? propertyValues : new PropertyValues();
 	}
 
 	public BeanDefinition(Class beanClass) {
 		this.beanClass = beanClass;
+		this.propertyValues = new PropertyValues();
 	}
 
 	public void setBeanClass(Class beanClass) {

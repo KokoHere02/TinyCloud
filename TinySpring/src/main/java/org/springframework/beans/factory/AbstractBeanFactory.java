@@ -1,6 +1,11 @@
 package org.springframework.beans.factory;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.beans.factory.support.DefaultSingletonBeanRegistry;
 import org.springframework.core.convert.ConversionService;
@@ -13,8 +18,11 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	private ConversionService conversionService;
 
+	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
+
+
 	@Override
-	public Object getBean(String name) throws InstantiationException, IllegalAccessException {
+	public Object getBean(String name) throws BeansException {
 		Object bean = getSingleton(name);
 
 		if (bean != null) {
@@ -22,7 +30,29 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 
 		BeanDefinition beanDefinition = getBeanDefinition(name);
-		return createBean(name, beanDefinition);
+		Object object = createBean(name, beanDefinition);
+		return getObjectForBeanInstance(object, name);
+	}
+
+	private Object getObjectForBeanInstance(Object beanInstance, String beanName) {
+		Object object = beanInstance;
+		try {
+			if (beanInstance instanceof FactoryBean<?>) {
+				FactoryBean factoryBean = (FactoryBean) object;
+				if (factoryBean.isSingleton()) {
+					object = this.factoryBeanObjectCache.get(beanName);
+					if (object == null) {
+						object = factoryBean.getObject();
+						this.factoryBeanObjectCache.put(beanName, object);
+					}
+				} else {
+					object = factoryBean.getObject();
+				}
+			}
+		} catch (Exception e) {
+			throw new BeansException("FactoryBean threw exception on object[" + beanName + "] creation", e);
+		}
+		return object;
 	}
 
 	@Override
@@ -35,8 +65,23 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		this.conversionService = conversionService;
 	}
 
+	@Override
+	public void destroySingletons() {
+
+	}
+
+	@Override
+	public void addBeanPostProcessor(BeanPostProcessor beanPostProcessor) {
+
+	}
+
+	@Override
+	public boolean containsBean(String name) {
+		return false;
+	}
+
 	protected abstract BeanDefinition getBeanDefinition(String name);
 
-	protected abstract Object createBean(String name, BeanDefinition beanDefinition) throws InstantiationException, IllegalAccessException;
+	protected abstract Object createBean(String name, BeanDefinition beanDefinition) throws BeansException;
 
 }

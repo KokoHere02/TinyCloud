@@ -53,6 +53,7 @@ public class XmlBeanDefinitionReader extends AbstractBeanDefinitionReader {
 	public void loadBeanDefinitions(Resource resource) throws BeansException {
 		try {
 			InputStream inputStream = resource.getInputStream();
+			loadBeanDefinitions(inputStream);
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -60,7 +61,9 @@ public class XmlBeanDefinitionReader extends AbstractBeanDefinitionReader {
 
 	@Override
 	public void loadBeanDefinitions(String location) throws BeansException {
-
+		ResourceLoader resourceLoader = getResourceLoader();
+		Resource resource = resourceLoader.getResource(location);
+		loadBeanDefinitions(resource);
 	}
 
 
@@ -120,8 +123,8 @@ public class XmlBeanDefinitionReader extends AbstractBeanDefinitionReader {
 					throw new BeansException("The name attribute cannot be null or empty");
 				}
 				Object value = propertyValueAttribute;
-				if (value != null) {
-					value = new BeanReference(propertyNameAttribute);
+				if (StringUtils.isNotBlank(propertyRefAttribute)) {
+					value = new BeanReference(propertyRefAttribute);
 				}
 
 				PropertyValue propertyValue = new PropertyValue(propertyNameAttribute, value);

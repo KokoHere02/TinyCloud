@@ -6,7 +6,7 @@ import java.net.URL;
  * @author hch
  * @date 2026/9/11
  */
-public class DefaultResourceLoader implements ResourceLoader{
+public class DefaultResourceLoader implements ResourceLoader {
 
 	public static final String CLASSPATH_URL_PREFIX = "classpath:";
 

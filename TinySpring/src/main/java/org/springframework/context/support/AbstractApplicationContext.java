@@ -41,8 +41,6 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 	public abstract ConfigurableListableBeanFactory getBeanFactory();
 
-
-
 	protected void invokeBeanFactoryPostProcessors(ConfigurableListableBeanFactory beanFactory) {
 		Map<String, BeanFactoryPostProcessor> beansOfType = beanFactory.getBeansOfType(BeanFactoryPostProcessor.class);
 		for (BeanFactoryPostProcessor beanFactoryPostProcessor : beansOfType.values()) {
@@ -66,7 +64,6 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	}
 
 	protected void finishRefresh() {
-
 	}
 
 	protected void finishBeanFactoryInitialization(ConfigurableListableBeanFactory beanFactory) throws InstantiationException, IllegalAccessException {
@@ -86,7 +83,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 	@Override
 	public String[] getBeanDefinitionsName() {
-		return new String[]{};
+		return getBeanFactory().getBeanDefinitionsName();
 	}
 
 	@Override
@@ -95,8 +92,18 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	}
 
 	@Override
-	public Object getBean(String name) throws InstantiationException, IllegalAccessException {
-		return null;
+	public Object getBean(String name) {
+		return getBeanFactory().getBean(name);
+	}
+
+	@Override
+	public <T> T getBean(String name, Class<T> clazz) {
+		return getBeanFactory().getBean(name, clazz);
+	}
+
+	@Override
+	public <T> T getBean(Class<T> clazz) {
+		return getBeanFactory().getBean(clazz);
 	}
 
 	@Override

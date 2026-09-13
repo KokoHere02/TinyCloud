@@ -4,7 +4,7 @@ package org.springframework.context.support;
  * @author hch
  * @date 2026/9/13
  */
-public class ClassPathXmlApplicationContext extends AbstractXmlApplicationContext{
+public class ClassPathXmlApplicationContext extends AbstractXmlApplicationContext {
 
 	private String[] configLocations;
 
@@ -14,6 +14,7 @@ public class ClassPathXmlApplicationContext extends AbstractXmlApplicationContex
 
 	public ClassPathXmlApplicationContext(String[] configLocations) {
 		this.configLocations = configLocations;
+		refresh();
 	}
 
 	public String[] getConfigLocations() {

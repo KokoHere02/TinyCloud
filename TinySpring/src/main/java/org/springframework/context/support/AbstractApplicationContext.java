@@ -1,0 +1,112 @@
+package org.springframework.context.support;
+
+import java.util.Map;
+
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.core.io.DefaultResourceLoader;
+
+/**
+ * @author hch
+ * @date 2026/9/13
+ */
+public abstract class AbstractApplicationContext extends DefaultResourceLoader implements ConfigurableApplicationContext {
+
+	public static final String CONVERSION_SERVICE_BEAN_NAME = "conversionService";
+
+	public AbstractApplicationContext() {
+	}
+
+	@Override
+	public void refresh() throws BeansException {
+		refreshBeanFactory();
+		ConfigurableListableBeanFactory beanFactory = getBeanFactory();
+
+		beanFactory.addBeanPostProcessor(new ApplicationContextAwareProcessor(this));
+
+		invokeBeanFactoryPostProcessors(beanFactory);
+
+		registerBeanPostProcessors(beanFactory);
+
+		initApplicationEventMulticaster();
+
+		finishRefresh();
+	}
+
+	protected abstract void refreshBeanFactory() throws BeansException;
+
+	public abstract ConfigurableListableBeanFactory getBeanFactory();
+
+
+
+	protected void invokeBeanFactoryPostProcessors(ConfigurableListableBeanFactory beanFactory) {
+		Map<String, BeanFactoryPostProcessor> beansOfType = beanFactory.getBeansOfType(BeanFactoryPostProcessor.class);
+		for (BeanFactoryPostProcessor beanFactoryPostProcessor : beansOfType.values()) {
+			beanFactoryPostProcessor.postProcessBeanFactory(beanFactory);
+		}
+	}
+
+	protected void registerBeanPostProcessors(ConfigurableListableBeanFactory beanFactory) {
+		Map<String, BeanPostProcessor> beansOfType = beanFactory.getBeansOfType(BeanPostProcessor.class);
+		for (BeanPostProcessor postProcessor : beansOfType.values()) {
+			beanFactory.addBeanPostProcessor(postProcessor);
+		}
+	}
+
+	// 事件初始化
+	protected void initApplicationEventMulticaster() {
+	}
+
+	//注册监听事件
+	protected void registerListeners() {
+	}
+
+	protected void finishRefresh() {
+
+	}
+
+	protected void finishBeanFactoryInitialization(ConfigurableListableBeanFactory beanFactory) throws InstantiationException, IllegalAccessException {
+		if (beanFactory.containsBean(CONVERSION_SERVICE_BEAN_NAME)) {
+			Object convertService = beanFactory.getBean(CONVERSION_SERVICE_BEAN_NAME);
+			if (convertService instanceof ConversionService) {
+				beanFactory.setConversionService((ConversionService) convertService);
+			}
+
+		}
+	}
+
+	@Override
+	public <T> Map<String, T> getBeansOfType(Class<T> type) throws BeansException {
+		return getBeanFactory().getBeansOfType(type);
+	}
+
+	@Override
+	public String[] getBeanDefinitionsName() {
+		return new String[]{};
+	}
+
+	@Override
+	public boolean containsBean(String name) {
+		return getBeanFactory().containsBean(name);
+	}
+
+	@Override
+	public Object getBean(String name) throws InstantiationException, IllegalAccessException {
+		return null;
+	}
+
+	@Override
+	public void close() {
+
+	}
+
+	@Override
+	public void registerShutdownHook() {
+
+	}
+
+}

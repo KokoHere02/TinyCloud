@@ -3,6 +3,8 @@ package org.springframework.beans;
 public class Car {
 
 	private String brand;
+
+	private String name;
 	public Car() {
 	}
 
@@ -16,6 +18,14 @@ public class Car {
 
 	public void setBrand(String brand) {
 		this.brand = brand;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public void setName(String name) {
+		this.name = name;
 	}
 
 }

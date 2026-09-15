@@ -24,7 +24,6 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
 
-
 	@Override
 	public Object getBean(String name) throws BeansException {
 		Object bean = getSingleton(name);
@@ -83,6 +82,10 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	public void addBeanPostProcessor(BeanPostProcessor beanPostProcessor) {
 		this.beanPostProcessors.remove(beanPostProcessor);
 		this.beanPostProcessors.add(beanPostProcessor);
+	}
+
+	protected List<BeanPostProcessor> getBeanPostProcessors() {
+		return this.beanPostProcessors;
 	}
 
 	@Override

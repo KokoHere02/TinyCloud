@@ -6,6 +6,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -33,6 +34,10 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 		registerBeanPostProcessors(beanFactory);
 
 		initApplicationEventMulticaster();
+
+		registerListeners();
+
+		finishBeanFactoryInitialization(beanFactory);
 
 		finishRefresh();
 	}
@@ -66,13 +71,12 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	protected void finishRefresh() {
 	}
 
-	protected void finishBeanFactoryInitialization(ConfigurableListableBeanFactory beanFactory) throws InstantiationException, IllegalAccessException {
+	protected void finishBeanFactoryInitialization(ConfigurableListableBeanFactory beanFactory) {
 		if (beanFactory.containsBean(CONVERSION_SERVICE_BEAN_NAME)) {
 			Object convertService = beanFactory.getBean(CONVERSION_SERVICE_BEAN_NAME);
 			if (convertService instanceof ConversionService) {
 				beanFactory.setConversionService((ConversionService) convertService);
 			}
-
 		}
 	}
 

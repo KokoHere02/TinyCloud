@@ -12,19 +12,24 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.PropertyValues;
 import org.springframework.beans.factory.AutowireCapableBeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.BeanReference;
+import org.springframework.beans.factory.config.InstantiationAwareBeanPostProcessor;
 import org.springframework.core.convert.ConversionService;
 
 /**
  * @author hch
  * @date 2026/9/9
  */
-public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFactory implements AutowireCapableBeanFactory {
+public abstract class AbstractAutowireCapableBeanFactory
+	extends AbstractBeanFactory
+	implements AutowireCapableBeanFactory {
 
 	private InstantiationStrategy instantiationStrategy = new SimpleInstantiationStrategy();
 
@@ -32,18 +37,123 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	@Override
 	protected Object createBean(String name, BeanDefinition beanDefinition) {
-		Object bean = null;
+		Object bean = resolveBeforeInstantiation(name, beanDefinition);;
+		if (bean != null) {
+			return bean;
+		}
+		bean = doCreateBean(name, beanDefinition);
+		return bean;
+	}
 
+	private Object doCreateBean(String name, BeanDefinition beanDefinition) {
+		Object bean;
 		try {
-			bean = instantiationStrategy.instantiation(beanDefinition);
+			bean = createBeanInstance(beanDefinition);
+			boolean continueWithPropertyPopulation = applyBeanPostProcessorsAfterInstantiation(bean, name);
+			if (!continueWithPropertyPopulation) {
+				return bean;
+			}
+			applyBeanPostProcessorsBeforeApplyingPropertyValues(name, bean, beanDefinition);
 			applyPropertyValues(name, bean, beanDefinition);
-			invokeInitMethods(name, bean, beanDefinition);
+			initializeBean(name, bean, beanDefinition);
 		} catch (Exception e) {
 			throw new BeansException("Instantiation of [\"+ name +\"] bean failed ", e);
 		}
 		registryDisposableBeanIfNecessary(name, bean, beanDefinition);
 
-		addSingleton(name, bean);
+		Object exposedObject = bean;
+		if (beanDefinition.isSingleton()) {
+			Object earlySingletonReference = getSingleton(name);
+			if (earlySingletonReference != null) {
+				exposedObject = earlySingletonReference;
+			}
+			addSingleton(name, exposedObject);
+		}
+		return exposedObject;
+	}
+	protected void applyBeanPostProcessorsBeforeApplyingPropertyValues(
+		String beanName,
+		Object bean,
+		BeanDefinition beanDefinition
+	) {
+		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
+			if (beanPostProcessor instanceof InstantiationAwareBeanPostProcessor) {
+				PropertyValues propertyValues = ((InstantiationAwareBeanPostProcessor) beanPostProcessor).
+					postProcessPropertyValues(
+						beanDefinition.getPropertyValues(),
+						bean,
+						beanName
+					);
+				setPropertyvalues(beanDefinition, propertyValues);
+			}
+		}
+	}
+
+	private static void setPropertyvalues(BeanDefinition beanDefinition, PropertyValues propertyValues) {
+		if (propertyValues != null) {
+			for (PropertyValue propertyValue : propertyValues.getPropertyValueList()) {
+				beanDefinition.getPropertyValues().addPropertyValue(propertyValue);
+			}
+		}
+	}
+
+	private boolean applyBeanPostProcessorsAfterInstantiation(Object bean, String beanName) {
+		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
+			if (beanPostProcessor instanceof InstantiationAwareBeanPostProcessor) {
+				boolean continueWithPropertyPopulation = ((InstantiationAwareBeanPostProcessor) beanPostProcessor).postProcessAfterInstantiation(bean, beanName);
+				if (!continueWithPropertyPopulation) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	private Object createBeanInstance(BeanDefinition beanDefinition) {
+		return instantiationStrategy.instantiation(beanDefinition);
+	}
+
+	protected Object resolveBeforeInstantiation(String beanName, BeanDefinition beanDefinition) {
+		Object bean = applyBeanPostProcessorsBeforeInstantiation(beanDefinition.getBeanClass(), beanName);
+		if (bean != null) {
+			bean = applyBeanPostProcessorsAfterInitialization(bean, beanName);
+		}
+		return bean;
+	}
+
+	protected Object applyBeanPostProcessorsBeforeInstantiation(Class<?> clazz, String beanName) {
+		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
+			if (beanPostProcessor instanceof InstantiationAwareBeanPostProcessor) {
+				Object bean = ((InstantiationAwareBeanPostProcessor) beanPostProcessor).postProcessBeforeInstantiation(clazz, beanName);
+				if (bean != null) {
+					return bean;
+				}
+			}
+		}
+		return null;
+	}
+
+	@Override
+	public Object applyBeanPostProcessorsAfterInitialization(Object bean, String beanName) {
+		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
+			Object object = beanPostProcessor.postProcessBeforeInitialization(bean, beanName);
+			if (object == null) {
+				return bean;
+			}
+			bean = object;
+		}
+		return bean;
+	}
+
+	@Override
+	public Object applyBeanPostProcessorsBeforeInitialization(Object bean, String beanName) {
+		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
+			Object object = beanPostProcessor.postProcessAfterInitialization(bean, beanName);
+			if (object == null) {
+				return bean;
+			}
+			bean = object;
+		}
 		return bean;
 	}
 
@@ -91,6 +201,22 @@ public abstract class AbstractAutowireCapableBeanFactory extends AbstractBeanFac
 
 	private void registerDisposableBean(String name, DisposableBean disposableBean) {
 		disposableBeans.put(name, disposableBean);
+	}
+
+	protected Object initializeBean(String beanName, Object bean, BeanDefinition beanDefinition) {
+		if (bean instanceof BeanFactoryAware) {
+			((BeanFactoryAware) bean).setBeanFactory(this);
+		}
+
+		Object wrappedBean = applyBeanPostProcessorsBeforeInitialization(bean, beanName);
+
+		try {
+			invokeInitMethods(beanName, wrappedBean, beanDefinition);
+		} catch (Throwable ex) {
+			throw new BeansException("Invocation of init method of bean[" + beanName + "] failed", ex);
+		}
+		wrappedBean = applyBeanPostProcessorsAfterInitialization(bean, beanName);
+		return wrappedBean;
 	}
 
 	protected void invokeInitMethods(String name, Object bean, BeanDefinition beanDefinition) throws Exception {

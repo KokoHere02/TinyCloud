@@ -33,11 +33,11 @@ public class DisposableBeanAdapter implements DisposableBean {
 
 		if (StringUtils.isNotBlank(destroyMethodName) && !( bean instanceof DisposableBean && "destroy".equals(this.destroyMethodName))) {
 			Class<?> aClass = bean.getClass();
-			Method destroyMethod = aClass.getMethod(beanName);
+			Method destroyMethod = aClass.getMethod(destroyMethodName);
 			if (destroyMethod == null) {
 				throw new BeansException("Couldn't find a destroy method named '" + destroyMethodName + "' on bean with name '" + beanName + "'");
 			}
-			destroyMethod.invoke(aClass);
+			destroyMethod.invoke(bean);
 		}
 
 	}

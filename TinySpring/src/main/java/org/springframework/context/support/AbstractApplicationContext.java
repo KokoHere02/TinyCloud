@@ -78,6 +78,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 				beanFactory.setConversionService((ConversionService) convertService);
 			}
 		}
+		beanFactory.preInstantiateSingletons();
 	}
 
 	@Override
@@ -112,7 +113,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 	@Override
 	public void close() {
-
+		doClose();
 	}
 
 	@Override

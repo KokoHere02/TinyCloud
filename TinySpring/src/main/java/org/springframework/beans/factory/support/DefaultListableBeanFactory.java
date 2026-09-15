@@ -80,7 +80,7 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	@Override
 	public void preInstantiateSingletons() throws BeansException {
 		beanDefinitionMap.forEach((key, value) -> {
-			if (value.isSingleton() && value.isLazyInit()) {
+			if (value.isSingleton() && !value.isLazyInit()) {
 				getBean(key);
 			}
 		});

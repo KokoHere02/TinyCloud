@@ -33,7 +33,6 @@ public abstract class AbstractAutowireCapableBeanFactory
 
 	private InstantiationStrategy instantiationStrategy = new SimpleInstantiationStrategy();
 
-	private final Map<String, DisposableBean> disposableBeans = new HashMap<>();
 
 	@Override
 	protected Object createBean(String name, BeanDefinition beanDefinition) {
@@ -197,10 +196,6 @@ public abstract class AbstractAutowireCapableBeanFactory
 				registerDisposableBean(name, new DisposableBeanAdapter(bean, name, beanDefinition.getDestroyMethodName()));
 			}
 		}
-	}
-
-	private void registerDisposableBean(String name, DisposableBean disposableBean) {
-		disposableBeans.put(name, disposableBean);
 	}
 
 	protected Object initializeBean(String beanName, Object bean, BeanDefinition beanDefinition) {

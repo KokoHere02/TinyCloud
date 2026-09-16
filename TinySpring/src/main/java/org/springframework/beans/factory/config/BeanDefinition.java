@@ -24,10 +24,16 @@ public class BeanDefinition {
 
 	private boolean singleton = true;
 
+	private boolean prototype = false;
+
 	private String destroyMethodName;
 
 	public boolean isSingleton() {
 		return this.singleton;
+	}
+
+	public boolean isPrototype() {
+		return prototype;
 	}
 
 	public boolean isLazyInit() {
@@ -44,6 +50,8 @@ public class BeanDefinition {
 
 	public void setScope(String scope) {
 		this.scope = scope;
+		this.singleton = SCOPE_SINGLETON.equals(scope);
+		this.prototype = SCOPE_PROTOTYPE.equals(scope);
 	}
 
 	public BeanDefinition(Class beanClass, PropertyValues propertyValues) {

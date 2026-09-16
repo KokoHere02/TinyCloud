@@ -29,7 +29,7 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		Object bean = getSingleton(name);
 
 		if (bean != null) {
-			return bean;
+			return getObjectForBeanInstance(bean, name);
 		}
 
 		BeanDefinition beanDefinition = getBeanDefinition(name);

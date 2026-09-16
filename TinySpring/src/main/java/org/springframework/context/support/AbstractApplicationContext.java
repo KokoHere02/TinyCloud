@@ -8,6 +8,7 @@ import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.event.SimpleApplicationEventMultiaster;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.io.DefaultResourceLoader;
 
@@ -16,6 +17,8 @@ import org.springframework.core.io.DefaultResourceLoader;
  * @date 2026/9/13
  */
 public abstract class AbstractApplicationContext extends DefaultResourceLoader implements ConfigurableApplicationContext {
+
+	public static final String APPLICATION_EVENT_MULTICASTER_BEAN_NAME = "applicationEventMulticaster";
 
 	public static final String CONVERSION_SERVICE_BEAN_NAME = "conversionService";
 
@@ -62,6 +65,9 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 	// 事件初始化
 	protected void initApplicationEventMulticaster() {
+		ConfigurableListableBeanFactory beanFactory = getBeanFactory();
+		SimpleApplicationEventMultiaster simpleApplicationEventMultiaster = new SimpleApplicationEventMultiaster(beanFactory);
+		beanFactory.addSingleton(APPLICATION_EVENT_MULTICASTER_BEAN_NAME, simpleApplicationEventMultiaster);
 	}
 
 	//注册监听事件

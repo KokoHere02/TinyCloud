@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 /**
@@ -14,7 +15,14 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
  */
 public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 
+	// 一级缓存
 	private Map<String, Object> singletonObjects = new HashMap<>();
+
+	// 二级缓存
+	private Map<String, Object> earlySingletonObjects = new HashMap<>();
+
+	// 三级缓存
+	private Map<String, ObjectFactory<?>> singletonFactories = new HashMap<String, ObjectFactory<?>>();
 
 	private final Map<String, DisposableBean> disposableBeans = new HashMap<>();
 
@@ -23,8 +31,11 @@ public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 		return singletonObjects.get(beanName);
 	}
 
-	protected void addSingleton(String beanName, Object singletonObject) {
-		singletonObjects.put(beanName, singletonObject);
+	@Override
+	public void addSingleton(String beanName, Object singletonObject) {
+		singletonObjects.put(beanName, singletonObject); // 1
+		earlySingletonObjects.remove(beanName); // 2
+		singletonFactories.remove(beanName); // 3
 	}
 
 	protected void registerDisposableBean(String name, DisposableBean disposableBean) {

@@ -12,9 +12,9 @@ import org.springframework.context.ApplicationListener;
  * @author hch
  * @date 2026/9/16
  */
-public class SimpleApplicationEventMultiaster extends AbstractApplicationEventMulticaster{
+public class SimpleApplicationEventMulticaster extends AbstractApplicationEventMulticaster{
 
-	public SimpleApplicationEventMultiaster(BeanFactory beanFactory) {
+	public SimpleApplicationEventMulticaster(BeanFactory beanFactory) {
 		this.setBeanFactory(beanFactory);
 	}
 

@@ -43,7 +43,7 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 		Map<String, T> result = new HashMap<>();
 		beanDefinitionMap.forEach((name, beanDefinition) -> {
 			Class beanClass = beanDefinition.getBeanClass();
-			if (beanClass.isAssignableFrom(type)) {
+			if (type.isAssignableFrom(beanClass)) {
 				T bean = (T) getBean(name);
 				result.put(name, bean);
 			}
@@ -56,7 +56,7 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 		ArrayList<String> beanNames = new ArrayList<>();
 		for (Map.Entry<String, BeanDefinition> entry : beanDefinitionMap.entrySet()) {
 			BeanDefinition beanDefinition = entry.getValue();
-			if (beanDefinition.getBeanClass().isAssignableFrom(clazz)) {
+			if (clazz.isAssignableFrom(beanDefinition.getBeanClass())) {
 				beanNames.add(entry.getKey());
 			}
 		}

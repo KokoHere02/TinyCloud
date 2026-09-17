@@ -6,9 +6,13 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventMulticaster;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.event.SimpleApplicationEventMultiaster;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.context.event.SimpleApplicationEventMulticaster;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.io.DefaultResourceLoader;
 
@@ -21,6 +25,8 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	public static final String APPLICATION_EVENT_MULTICASTER_BEAN_NAME = "applicationEventMulticaster";
 
 	public static final String CONVERSION_SERVICE_BEAN_NAME = "conversionService";
+
+	private ApplicationEventMulticaster applicationEventMulticaster;
 
 	public AbstractApplicationContext() {
 	}
@@ -45,6 +51,11 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 		finishRefresh();
 	}
 
+	@Override
+	public void publishEvent(ApplicationEvent event) {
+		applicationEventMulticaster.multicastEvent(event);
+	}
+
 	protected abstract void refreshBeanFactory() throws BeansException;
 
 	public abstract ConfigurableListableBeanFactory getBeanFactory();
@@ -66,15 +77,20 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	// 事件初始化
 	protected void initApplicationEventMulticaster() {
 		ConfigurableListableBeanFactory beanFactory = getBeanFactory();
-		SimpleApplicationEventMultiaster simpleApplicationEventMultiaster = new SimpleApplicationEventMultiaster(beanFactory);
-		beanFactory.addSingleton(APPLICATION_EVENT_MULTICASTER_BEAN_NAME, simpleApplicationEventMultiaster);
+		applicationEventMulticaster = new SimpleApplicationEventMulticaster(beanFactory);
+		beanFactory.addSingleton(APPLICATION_EVENT_MULTICASTER_BEAN_NAME, applicationEventMulticaster);
 	}
 
 	//注册监听事件
 	protected void registerListeners() {
+		for (ApplicationListener listener : getBeansOfType(ApplicationListener.class).values()) {
+			applicationEventMulticaster.addApplicationListener(listener);
+		}
+
 	}
 
 	protected void finishRefresh() {
+		publishEvent(new ContextRefreshedEvent(this));
 	}
 
 	protected void finishBeanFactoryInitialization(ConfigurableListableBeanFactory beanFactory) {
@@ -133,6 +149,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	}
 
 	protected void doClose() {
+		publishEvent(new ContextClosedEvent(this));
 		destroyBeans();
 	}
 

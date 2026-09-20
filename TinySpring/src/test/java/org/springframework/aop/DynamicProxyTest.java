@@ -1,5 +1,6 @@
 package org.springframework.aop;
 
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -63,5 +64,17 @@ public class DynamicProxyTest {
 		ProxyFactory factory = new ProxyFactory(advisedSupport);
 		WorldService proxy2 = (WorldService)factory.getProxy();
 		proxy2.explode();
+	}
+
+	@Test
+	public void testBeforeAdvice() {
+		WorldServiceBeforeAdvice beforeAdvice = new WorldServiceBeforeAdvice();
+
+		GenericInterceptor interceptor = new GenericInterceptor();
+		interceptor.setBeforeAdvice(beforeAdvice);
+		advisedSupport.setMethodInterceptor(interceptor);
+		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		WorldService worldService = (WorldService) factory.getProxy();
+		worldService.explode();
 	}
 }

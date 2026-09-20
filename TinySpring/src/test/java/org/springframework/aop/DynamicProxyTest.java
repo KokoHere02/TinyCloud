@@ -1,15 +1,20 @@
 package org.springframework.aop;
 
+import org.junit.Before;
 import org.junit.Test;
 
 import org.springframework.aop.aspectj.AspectJExpressionPointcut;
+import org.springframework.aop.framework.CglibAopProxy;
 import org.springframework.aop.framework.JdkDynamicAopProxy;
+import org.springframework.aop.framework.ProxyFactory;
 
 /**
  * @author hch
  * @date 2026/9/19
  */
 public class DynamicProxyTest {
+
+	private AdvisedSupport advisedSupport;
 
 	@Test
 	public void testJdkDynamicProxy() {
@@ -27,4 +32,36 @@ public class DynamicProxyTest {
 		proxy.explode();
 	}
 
+	@Before
+	public void setup() {
+		advisedSupport = new AdvisedSupport();
+		WorldService worldService = new WorldServiceImpl();
+
+		TargetSource targetSource = new TargetSource(worldService);
+		WorldServiceInterceptor serviceInterceptor = new WorldServiceInterceptor();
+		MethodMatcher methodMatcher = new AspectJExpressionPointcut("execution(* org.springframework.aop.WorldService.explode(..))").getMethodMatcher();
+		advisedSupport.setMethodMatcher(methodMatcher);
+		advisedSupport.setTargetSource(targetSource);
+		advisedSupport.setMethodInterceptor(serviceInterceptor);
+
+	}
+
+	@Test
+	public void testCglibDynamicProxy() {
+		WorldService proxy = (WorldService) new CglibAopProxy(advisedSupport).getProxy();
+		proxy.explode();
+	}
+
+	@Test
+	public void testProxyFactory() {
+		advisedSupport.setProxyTargetClass(false);
+		ProxyFactory proxyFactory = new ProxyFactory(advisedSupport);
+		WorldService proxy = (WorldService) proxyFactory.getProxy();
+		proxy.explode();
+
+		advisedSupport.setProxyTargetClass(true);
+		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		WorldService proxy2 = (WorldService)factory.getProxy();
+		proxy2.explode();
+	}
 }

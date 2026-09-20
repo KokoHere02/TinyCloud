@@ -26,7 +26,7 @@ public class CglibAopProxy implements AopProxy{
 		enhancer.setSuperclass(advised.getTargetSource().getTarget().getClass());
 		enhancer.setInterfaces(advised.getTargetSource().getTargetClass());
 		enhancer.setCallback(new DynamicAdvisedInterceptor(advised));
-		return null;
+		return enhancer.create();
 	}
 
 	private static class DynamicAdvisedInterceptor implements MethodInterceptor {
@@ -40,7 +40,7 @@ public class CglibAopProxy implements AopProxy{
 		@Override
 		public Object intercept(Object o, Method method, Object[] objects, MethodProxy methodProxy) throws Throwable {
 			CglibMethodInvocation methodInvocation = new CglibMethodInvocation(o, method, objects, methodProxy);
-			if (advised.getMethodMatcher().matcher(advised.getTargetSource().getClass(), method)) {
+			if (advised.getMethodMatcher().matcher(advised.getTargetSource().getTarget().getClass(), method)) {
 				return advised.getMethodInterceptor().invoke(methodInvocation);
 			}
 			return methodInvocation.proceed();
@@ -51,14 +51,14 @@ public class CglibAopProxy implements AopProxy{
 
 		private final MethodProxy methodProxy;
 
-		public CglibMethodInvocation(Object target, Method method, Object[] arguments, MethodProxy methodProxy) {
+			public CglibMethodInvocation(Object target, Method method, Object[] arguments, MethodProxy methodProxy) {
 			super(target, method, arguments);
 			this.methodProxy = methodProxy;
 		}
 
 		@Override
 		public Object proceed() throws Throwable {
-			return this.methodProxy.invoke(this.target, this.arguments);
+			return this.methodProxy.invokeSuper(this.target, this.arguments);
 		}
 
 	}

@@ -58,12 +58,12 @@ public class DynamicProxyTest {
 	@Test
 	public void testProxyFactory() {
 		advisedSupport.setProxyTargetClass(false);
-		ProxyFactory proxyFactory = new ProxyFactory(advisedSupport);
+		ProxyFactory proxyFactory = new ProxyFactory();
 		WorldService proxy = (WorldService) proxyFactory.getProxy();
 		proxy.explode();
 
 		advisedSupport.setProxyTargetClass(true);
-		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		ProxyFactory factory = new ProxyFactory();
 		WorldService proxy2 = (WorldService)factory.getProxy();
 		proxy2.explode();
 	}
@@ -75,7 +75,7 @@ public class DynamicProxyTest {
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setBeforeAdvice(beforeAdvice);
 		advisedSupport.setMethodInterceptor(interceptor);
-		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		ProxyFactory factory = new ProxyFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
 	}
@@ -87,7 +87,7 @@ public class DynamicProxyTest {
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAfterAdvice(beforeAdvice);
 		advisedSupport.setMethodInterceptor(interceptor);
-		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		ProxyFactory factory = new ProxyFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
 	}
@@ -99,7 +99,7 @@ public class DynamicProxyTest {
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAfterReturningAdvice(afterReturnAdvice);
 		advisedSupport.setMethodInterceptor(interceptor);
-		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		ProxyFactory factory = new ProxyFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
 	}
@@ -111,7 +111,7 @@ public class DynamicProxyTest {
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAroundAdvice(aroundAdvice);
 		advisedSupport.setMethodInterceptor(interceptor);
-		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		ProxyFactory factory = new ProxyFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
 	}
@@ -133,7 +133,7 @@ public class DynamicProxyTest {
 			advisedSupport.setTargetSource(targetSource);
 			advisedSupport.setMethodInterceptor((MethodInterceptor) advisor.getAdvice());
 			advisedSupport.setMethodMatcher(advisor.getPointcut().getMethodMatcher());
-			WorldService proxy = (WorldService) new ProxyFactory(advisedSupport).getProxy();
+			WorldService proxy = (WorldService) new ProxyFactory().getProxy();
 			proxy.explode();
 		}
 	}

@@ -1,5 +1,8 @@
 package org.springframework.aop;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.aopalliance.intercept.MethodInterceptor;
 
 /**
@@ -16,8 +19,18 @@ public class AdvisedSupport {
 
 	private MethodMatcher methodMatcher;
 
+	private List<Advisor> advisors = new ArrayList<>();
+
 	public boolean isProxyTargetClass() {
 		return proxyTargetClass;
+	}
+
+	public List<Advisor> getAdvisors() {
+		return advisors;
+	}
+
+	public void addAdvisor(Advisor advisor) {
+		advisors.add(advisor);
 	}
 
 	public void setProxyTargetClass(boolean proxyTargetClass) {

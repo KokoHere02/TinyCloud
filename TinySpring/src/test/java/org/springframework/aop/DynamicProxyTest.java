@@ -77,4 +77,16 @@ public class DynamicProxyTest {
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
 	}
+
+	@Test
+	public void testAfterAdvice() {
+		WorldServiceAfterAdvice beforeAdvice = new WorldServiceAfterAdvice();
+
+		GenericInterceptor interceptor = new GenericInterceptor();
+		interceptor.setAfterAdvice(beforeAdvice);
+		advisedSupport.setMethodInterceptor(interceptor);
+		ProxyFactory factory = new ProxyFactory(advisedSupport);
+		WorldService worldService = (WorldService) factory.getProxy();
+		worldService.explode();
+	}
 }

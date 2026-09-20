@@ -54,7 +54,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 			}
 			applyBeanPostProcessorsBeforeApplyingPropertyValues(name, bean, beanDefinition);
 			applyPropertyValues(name, bean, beanDefinition);
-			initializeBean(name, bean, beanDefinition);
+			bean = initializeBean(name, bean, beanDefinition);
 		} catch (Exception e) {
 			throw new BeansException("Instantiation of [\"+ name +\"] bean failed ", e);
 		}
@@ -135,7 +135,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 	@Override
 	public Object applyBeanPostProcessorsAfterInitialization(Object bean, String beanName) {
 		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
-			Object object = beanPostProcessor.postProcessBeforeInitialization(bean, beanName);
+			Object object = beanPostProcessor.postProcessAfterInitialization(bean, beanName);
 			if (object == null) {
 				return bean;
 			}
@@ -147,7 +147,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 	@Override
 	public Object applyBeanPostProcessorsBeforeInitialization(Object bean, String beanName) {
 		for (BeanPostProcessor beanPostProcessor : getBeanPostProcessors()) {
-			Object object = beanPostProcessor.postProcessAfterInitialization(bean, beanName);
+			Object object = beanPostProcessor.postProcessBeforeInitialization(bean, beanName);
 			if (object == null) {
 				return bean;
 			}
@@ -210,7 +210,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 		} catch (Throwable ex) {
 			throw new BeansException("Invocation of init method of bean[" + beanName + "] failed", ex);
 		}
-		wrappedBean = applyBeanPostProcessorsAfterInitialization(bean, beanName);
+		wrappedBean = applyBeanPostProcessorsAfterInitialization(wrappedBean, beanName);
 		return wrappedBean;
 	}
 

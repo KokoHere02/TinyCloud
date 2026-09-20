@@ -1,0 +1,16 @@
+package org.springframework.aop;
+
+import java.lang.reflect.Method;
+
+/**
+ * @author hch
+ * @date 2026/9/20
+ */
+public class WorldServiceAfterReturnAdvice implements AfterReturningAdvice{
+
+	@Override
+	public void afterReturn(Object returnValue, Method method, Object[] args, Object target) throws Throwable {
+		System.out.println("WorldServiceAdvice invock method afterReturn value.....  " + returnValue);
+	}
+
+}

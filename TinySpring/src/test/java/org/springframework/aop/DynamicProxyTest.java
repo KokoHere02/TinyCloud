@@ -1,10 +1,12 @@
 package org.springframework.aop;
 
+import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.junit.Before;
 import org.junit.Test;
 
 import org.springframework.aop.aspectj.AspectJExpressionPointcut;
+import org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor;
 import org.springframework.aop.framework.CglibAopProxy;
 import org.springframework.aop.framework.JdkDynamicAopProxy;
 import org.springframework.aop.framework.ProxyFactory;
@@ -112,5 +114,27 @@ public class DynamicProxyTest {
 		ProxyFactory factory = new ProxyFactory(advisedSupport);
 		WorldService worldService = (WorldService) factory.getProxy();
 		worldService.explode();
+	}
+
+	@Test
+	public void testAdvisor() throws Exception {
+		WorldService worldService = new WorldServiceImpl();
+
+		String expression = "execution(* org.springframework.aop.WorldService.explode(..))";
+		AspectJExpressionPointcutAdvisor advisor = new AspectJExpressionPointcutAdvisor();
+		advisor.setExpression(expression);
+		WorldServiceBeforeAdvice beforeAdvice = new WorldServiceBeforeAdvice();
+		GenericInterceptor interceptor = new GenericInterceptor();
+		interceptor.setBeforeAdvice(beforeAdvice);
+		advisor.setAdvice(interceptor);
+		ClassFilter classFilter = advisor.getPointcut().getClassFilter();
+		if (classFilter.matches(worldService.getClass())) {
+			TargetSource targetSource = new TargetSource(worldService);
+			advisedSupport.setTargetSource(targetSource);
+			advisedSupport.setMethodInterceptor((MethodInterceptor) advisor.getAdvice());
+			advisedSupport.setMethodMatcher(advisor.getPointcut().getMethodMatcher());
+			WorldService proxy = (WorldService) new ProxyFactory(advisedSupport).getProxy();
+			proxy.explode();
+		}
 	}
 }

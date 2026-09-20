@@ -1,0 +1,25 @@
+Use case: infographic-diagram
+Create a high-resolution landscape Chinese software architecture infographic for a Java project, with crisp legible simplified Chinese and exact English class names. White background, professional clean flat diagram, navy titles, blue container, teal beans, purple events, amber unfinished features. Approximately 2400x1600 or larger. Generous spacing. Title "TinyCloud 项目关系图". Subtitle "当前代码：TinyCloud 父工程 → TinySpring 模块｜Java 24 · Maven｜简化 Spring IoC 容器". No web servers, databases or cloud services.
+
+Main upper area: three architectural columns connected with labeled solid directional arrows (call or data flow, NOT inheritance).
+Left panel title "① 配置与资源". Nodes "XML 配置" → "ResourceLoader / Resource" → "XmlBeanDefinitionReader" → "BeanDefinition". BeanDefinition caption "类、属性、作用域、初始化与销毁方法". Last node arrow to center factory labeled "注册定义". Small node "@Component / @Scope" with dashed arrow toward BeanDefinition labeled "扫描入口已有，待修正".
+Center large panel title "② 容器与 Bean 工厂". Top node "ClassPathXmlApplicationContext" caption "构造时触发 refresh()". Below node "AbstractApplicationContext" caption "编排启动、扩展点、事件与关闭". Solid arrow from this to "DefaultListableBeanFactory" labeled "持有并委托 getBean()". Factory caption "保存 BeanDefinition，按名称或类型查找". Below node "AbstractAutowireCapableBeanFactory" caption "实例化、属性注入、初始化". Below node "DefaultSingletonBeanRegistry" caption "单例缓存与销毁回调". Connect these last 3 as responsibility flow arrows labeled "创建" and "缓存". Small factory side note "BeanReference → 递归 getBean() 解析依赖". Small note "FactoryBean → 返回 getObject() 产品".
+Right panel title "③ 扩展与事件". Three stacked boxes: "BeanFactoryPostProcessor" caption "修改 Bean 定义；占位符处理"; "BeanPostProcessor / Aware" caption "对象扩展与容器感知"; "ApplicationEvent → Multicaster → Listener" caption "同步派发刷新、关闭和自定义事件". Arrows from AbstractApplicationContext to first and third labeled "调用" / "发布"; arrow from bean creation to second labeled "回调". Small box "core.convert · ConversionService" caption "类型转换接口已有，接线待完善", use amber dashed border.
+
+Middle lower full width band title "refresh() 启动顺序"
+Exactly these seven stages left to right, may wrap neatly into two lines if necessary:
+"加载定义" → "注册 ContextAware 处理器" → "执行工厂后处理器" → "注册 Bean 后处理器" → "初始化广播器 / 注册监听器" → "预实例化非懒加载单例" → "发布刷新事件".
+Under band small text "close()：发布关闭事件 → 执行单例销毁回调".
+
+Bottom two panels:
+Left title "主要继承链（子类 → 父类）", two compact multiline rows with hollow triangular inheritance arrows or simple arrows explicitly labeled inheritance:
+"ClassPathXmlApplicationContext → AbstractXmlApplicationContext → AbstractRefreshableApplicationContext → AbstractApplicationContext"
+"DefaultListableBeanFactory → AbstractAutowireCapableBeanFactory → AbstractBeanFactory → DefaultSingletonBeanRegistry"
+Right amber panel title "阅读边界：已有结构 ≠ 功能全部完成"
+Four short bullets exactly:
+"扫描：包名与 Bean 命名逻辑待修正"
+"转换：containsBean 恒为 false，转换结果未用于赋值"
+"缓存：二、三级缓存尚未接入循环依赖流程"
+"后处理：前后回调倒置，初始化返回值未承接"
+Footer "基于当前源码静态梳理 · 实线表示调用/数据流，虚线表示待完善连接 · 非完整 Spring 实现".
+Keep all information accurate and avoid implying that context inherits BeanFactory implementation: context holds factory. Do not add other modules or completed AOP/autowired support. Prioritize readable text over ornament.

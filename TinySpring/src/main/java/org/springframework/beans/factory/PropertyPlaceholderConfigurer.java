@@ -24,6 +24,9 @@ public class PropertyPlaceholderConfigurer implements BeanFactoryPostProcessor {
 
 	private String location;
 
+	public PropertyPlaceholderConfigurer() {
+	}
+
 	public PropertyPlaceholderConfigurer(String location) {
 		this.location = location;
 	}

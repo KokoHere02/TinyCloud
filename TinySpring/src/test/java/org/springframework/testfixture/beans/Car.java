@@ -1,5 +1,8 @@
 package org.springframework.testfixture.beans;
 
+import org.springframework.stereotype.Component;
+
+@Component("car")
 public class Car {
 
 	private String brand;

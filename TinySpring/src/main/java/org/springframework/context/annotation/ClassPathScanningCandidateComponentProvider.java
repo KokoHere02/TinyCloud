@@ -44,7 +44,7 @@ public class ClassPathScanningCandidateComponentProvider {
 
 			if ("file".equals(resource.getProtocol())) {
 				File file = new File(resource.getFile());
-				scanDirectory(file,packagePath, clazz, result);
+				scanDirectory(file,basePackage, clazz, result);
 			}
 		} catch (Exception e) {
 			throw new BeansException("scan package fail ",

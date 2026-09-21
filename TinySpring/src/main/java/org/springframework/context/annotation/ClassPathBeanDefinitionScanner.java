@@ -5,6 +5,7 @@ import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
+import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.stereotype.Component;
@@ -38,8 +39,8 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 				registry.registerBeanDefinition(beanName, candidate);
 			}
 		}
-		// bean后处理
-		
+
+		registry.registerBeanDefinition(AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME, new BeanDefinition(AutowiredAnnotationBeanPostProcessor.class));
 	}
 
 	private String resolveBeanScope(BeanDefinition beanDefinition) {

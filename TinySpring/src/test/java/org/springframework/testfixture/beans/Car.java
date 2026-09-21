@@ -1,10 +1,13 @@
 package org.springframework.testfixture.beans;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component("car")
 public class Car {
 
+
+	@Value("${brand}")
 	private String brand;
 
 	private String name;

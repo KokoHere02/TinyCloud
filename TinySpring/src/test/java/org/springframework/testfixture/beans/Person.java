@@ -2,16 +2,20 @@ package org.springframework.testfixture.beans;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 /**
  * @author hch
  * @date 2026/9/11
  */
+@Component
 public class Person implements InitializingBean, DisposableBean {
 	private String name;
 
 	private Integer age;
 
+	@Autowired
 	private Car car;
 
 	public Person(String name, Integer age) {

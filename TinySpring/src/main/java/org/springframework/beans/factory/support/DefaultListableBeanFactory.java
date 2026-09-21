@@ -19,8 +19,6 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 
 	private Map<String, BeanDefinition>  beanDefinitionMap = new HashMap<>();
 
-	private final List<StringValueResolver> embeddedValueResolvers = new ArrayList<StringValueResolver>();
-
 	@Override
 	public BeanDefinition getBeanDefinition(String name) {
 		BeanDefinition beanDefinition = beanDefinitionMap.get(name);
@@ -70,11 +68,6 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	@Override
 	public String[] getBeanDefinitionsName() {
 		return beanDefinitionMap.keySet().toArray(new String[beanDefinitionMap.size()]);
-	}
-
-	@Override
-	public void addEmbeddedValueResolver(StringValueResolver stringValueResolver) {
-		this.embeddedValueResolvers.add(stringValueResolver);
 	}
 
 	@Override

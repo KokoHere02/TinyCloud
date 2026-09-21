@@ -11,6 +11,7 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.beans.factory.support.DefaultSingletonBeanRegistry;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.utils.StringValueResolver;
 
 /**
  * @author hch
@@ -23,6 +24,9 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	private ConversionService conversionService;
 
 	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
+
+	private final List<StringValueResolver> embeddedValueResolvers = new ArrayList<StringValueResolver>();
+
 
 	@Override
 	public Object getBean(String name) throws BeansException {
@@ -61,6 +65,19 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	@Override
 	public <T> T getBean(String name, Class<T> clazz) {
 		return(T) getBean(name);
+	}
+
+	public void addEmbeddedValueResolver(StringValueResolver valueResolver) {
+		this.embeddedValueResolvers.add(valueResolver);
+	}
+
+	@Override
+	public String resoleEmbeddedValue(String value) {
+		String result = value;
+		for (StringValueResolver resolver : this.embeddedValueResolvers) {
+			result = resolver.resolveStringValue(result);
+		}
+		return result;
 	}
 
 	@Override

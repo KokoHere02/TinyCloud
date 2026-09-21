@@ -20,4 +20,6 @@ public interface ConfigurableBeanFactory extends HierarchicalBeanFactory, Single
 
 	void addBeanPostProcessor(BeanPostProcessor beanPostProcessor);
 
+	String resoleEmbeddedValue(String value);
+
 }

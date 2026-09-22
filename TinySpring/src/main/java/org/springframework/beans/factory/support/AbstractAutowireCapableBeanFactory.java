@@ -161,7 +161,6 @@ public abstract class AbstractAutowireCapableBeanFactory
 		if (propertyValues == null) {
 			return;
 		}
-		Object result = null;
 		for (PropertyValue propertyValue : propertyValues.getPropertyValueList()) {
 			String name = propertyValue.getName();
 			Object value = propertyValue.getValue();
@@ -179,7 +178,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 				ConversionService conversionService =  getConversionService();
 				if (conversionService != null) {
 					if (conversionService.canConvert(valueClass, targetType)) {
-						result = conversionService.convert(value, targetType);
+						value = conversionService.convert(value, targetType);
 					}
 				}
 

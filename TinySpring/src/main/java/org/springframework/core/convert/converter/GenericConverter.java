@@ -34,7 +34,7 @@ public interface GenericConverter {
 		public boolean equals(Object obj) {
 			if (this == obj) return true;
 
-			if (obj != null || obj.getClass() != ConvertiblePair.class) {
+			if (obj == null || obj.getClass() != ConvertiblePair.class) {
 				return false;
 			}
 

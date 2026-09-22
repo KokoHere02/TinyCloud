@@ -102,8 +102,10 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	@Override
 	public boolean containsBean(String name) {
-		return false;
+		return getSingleton(name) != null || containsBeanDefinition(name);
 	}
+
+	protected abstract boolean containsBeanDefinition(String name);
 
 	protected abstract BeanDefinition getBeanDefinition(String name);
 

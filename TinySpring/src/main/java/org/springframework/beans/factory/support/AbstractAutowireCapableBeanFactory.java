@@ -15,6 +15,7 @@ import org.springframework.beans.factory.AutowireCapableBeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
@@ -48,6 +49,18 @@ public abstract class AbstractAutowireCapableBeanFactory
 		Object bean;
 		try {
 			bean = createBeanInstance(beanDefinition);
+
+			if (beanDefinition.isSingleton()) {
+				Object finalBean = bean;
+				addSingletonFactory(name, new ObjectFactory<Object>() {
+					@Override
+					public Object getObject() throws BeansException {
+						return getEarlyBeanReference(name, beanDefinition, finalBean);
+					}
+				});
+				earlySingletonObjects.put(name, bean);
+			}
+
 			boolean continueWithPropertyPopulation = applyBeanPostProcessorsAfterInstantiation(bean, name);
 			if (!continueWithPropertyPopulation) {
 				return bean;
@@ -187,6 +200,20 @@ public abstract class AbstractAutowireCapableBeanFactory
 				throw new BeansException("Error setting property values for bean: " + beanName, e);
 			}
 		}
+	}
+
+	protected Object getEarlyBeanReference(String beanName, BeanDefinition beanDefinition, Object bean) {
+		Object exposedObject = bean;
+		for (BeanPostProcessor bp : getBeanPostProcessors()) {
+			if (bp instanceof InstantiationAwareBeanPostProcessor) {
+				exposedObject = ((InstantiationAwareBeanPostProcessor) bp).getEarlyBeanReference(exposedObject, beanName);
+				if (exposedObject == null) {
+					return exposedObject;
+				}
+			}
+		}
+
+		return exposedObject;
 	}
 
 	protected void registryDisposableBeanIfNecessary(String name, Object bean, BeanDefinition beanDefinition) {

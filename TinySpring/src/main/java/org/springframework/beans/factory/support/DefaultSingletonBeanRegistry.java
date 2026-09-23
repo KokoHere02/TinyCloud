@@ -16,13 +16,13 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 
 	// 一级缓存
-	private Map<String, Object> singletonObjects = new HashMap<>();
+	protected Map<String, Object> singletonObjects = new HashMap<>();
 
 	// 二级缓存
-	private Map<String, Object> earlySingletonObjects = new HashMap<>();
+	protected Map<String, Object> earlySingletonObjects = new HashMap<>();
 
 	// 三级缓存
-	private Map<String, ObjectFactory<?>> singletonFactories = new HashMap<String, ObjectFactory<?>>();
+	protected Map<String, ObjectFactory<?>> singletonFactories = new HashMap<String, ObjectFactory<?>>();
 
 	private final Map<String, DisposableBean> disposableBeans = new HashMap<>();
 
@@ -40,6 +40,10 @@ public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 
 	protected void registerDisposableBean(String name, DisposableBean disposableBean) {
 		disposableBeans.put(name, disposableBean);
+	}
+
+	protected void addSingletonFactory(String beanName, ObjectFactory<?> singletonFactory) {
+		singletonFactories.put(beanName, singletonFactory);
 	}
 
 	public void destroySingletons() {

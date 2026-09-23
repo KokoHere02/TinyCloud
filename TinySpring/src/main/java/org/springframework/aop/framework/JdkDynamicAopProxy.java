@@ -3,8 +3,10 @@ package org.springframework.aop.framework;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.List;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import org.aopalliance.intercept.MethodInvocation;
 
 import org.springframework.aop.AdvisedSupport;
 
@@ -22,18 +24,18 @@ public class JdkDynamicAopProxy implements AopProxy, InvocationHandler {
 
 	@Override
 	public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-		if (advisedSupport.getMethodMatcher().matcher(
-			advisedSupport.getTargetSource().getClass(),
-			method)
-		) {
-			MethodInterceptor interceptor = advisedSupport.getMethodInterceptor();
-			return interceptor.invoke(new ReflectiveMethodInvocation(
-				advisedSupport.getTargetSource().getTarget(),
-				method,
-				args)
-			);
+		Object target = advisedSupport.getTargetSource().getTarget();
+		Class<?> targetClass = target.getClass();
+		Object retVal = null;
+		List<Object> chain = this.advisedSupport.getInterceptorsAndDynamicInterceptionAdvice(method, targetClass);
+		if (chain == null || chain.isEmpty()) {
+			return method.invoke(target, args);
+		} else {
+			MethodInvocation methodInvocation =
+				new ReflectiveMethodInvocation(target, method, args, proxy, targetClass, chain);
+			retVal = methodInvocation.proceed();
 		}
-		return method.invoke(advisedSupport.getTargetSource().getTarget(), args);
+		return retVal;
 	}
 
 	@Override

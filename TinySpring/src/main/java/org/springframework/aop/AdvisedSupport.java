@@ -1,9 +1,15 @@
 package org.springframework.aop;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.aopalliance.intercept.MethodInterceptor;
+
+import org.springframework.aop.framework.AdvisorChainFactory;
+import org.springframework.aop.framework.DefaultAdvisorChainFactory;
 
 /**
  * @author hch
@@ -19,7 +25,15 @@ public class AdvisedSupport {
 
 	private MethodMatcher methodMatcher;
 
+	private transient Map<Integer, List<Object>> methodCache;
+
 	private List<Advisor> advisors = new ArrayList<>();
+
+	AdvisorChainFactory advisorChainFactory = new DefaultAdvisorChainFactory();
+
+	public AdvisedSupport() {
+		this.methodCache = new ConcurrentHashMap<>(32);
+	}
 
 	public boolean isProxyTargetClass() {
 		return proxyTargetClass;
@@ -59,6 +73,22 @@ public class AdvisedSupport {
 
 	public void setMethodMatcher(MethodMatcher methodMatcher) {
 		this.methodMatcher = methodMatcher;
+	}
+
+	public void setAdvisors(List<Advisor> advisors) {
+		this.advisors = advisors;
+	}
+
+	public List<Object> getInterceptorsAndDynamicInterceptionAdvice(Method method, Class<?> targetClass) {
+		Integer cacheKey = method.hashCode();
+		List<Object> cached = this.methodCache.get(cacheKey);
+		if (cached == null) {
+			cached = this.advisorChainFactory.getInterceptorsAndDynamicInterceptionAdvice(
+				this, method, targetClass
+			);
+			this.methodCache.put(cacheKey, cached);
+		}
+		return cached;
 	}
 
 }

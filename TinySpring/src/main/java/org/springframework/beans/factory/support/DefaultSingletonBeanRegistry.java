@@ -28,7 +28,24 @@ public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 
 	@Override
 	public Object getSingleton(String beanName) {
-		return singletonObjects.get(beanName);
+		return getSingleton(beanName, true);
+	}
+
+	public Object getSingleton(String beanName, boolean allowearlyreference) {
+		Object singleObject = singletonObjects.get(beanName);
+		if (singleObject == null) {
+			singleObject = earlySingletonObjects.get(beanName);
+			if (singleObject == null && allowearlyreference) {
+				ObjectFactory<?> objectFactory = singletonFactories.get(beanName);
+				if (objectFactory != null) {
+					singleObject = objectFactory.getObject();
+					earlySingletonObjects.put(beanName, singleObject);
+					singletonFactories.remove(beanName);
+				}
+
+			}
+		}
+		return singleObject;
 	}
 
 	@Override

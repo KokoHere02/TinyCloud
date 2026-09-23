@@ -58,7 +58,6 @@ public abstract class AbstractAutowireCapableBeanFactory
 						return getEarlyBeanReference(name, beanDefinition, finalBean);
 					}
 				});
-				earlySingletonObjects.put(name, bean);
 			}
 
 			boolean continueWithPropertyPopulation = applyBeanPostProcessorsAfterInstantiation(bean, name);
@@ -75,7 +74,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 
 		Object exposedObject = bean;
 		if (beanDefinition.isSingleton()) {
-			Object earlySingletonReference = getSingleton(name);
+			Object earlySingletonReference = getSingleton(name, false);
 			if (earlySingletonReference != null) {
 				exposedObject = earlySingletonReference;
 			}

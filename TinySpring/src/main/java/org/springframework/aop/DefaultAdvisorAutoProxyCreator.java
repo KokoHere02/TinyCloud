@@ -85,7 +85,7 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 
 	@Override
 	public Object postProcessAfterInitialization(Object bean, String beanName) {
-		if (!earlyProxyReferences.contains(bean)) {
+		if (!earlyProxyReferences.contains(beanName)) {
 			return wrapIfNecessary(bean, beanName);
 		}
 		return bean;

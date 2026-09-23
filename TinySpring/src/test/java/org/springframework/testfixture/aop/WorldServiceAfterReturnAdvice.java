@@ -1,4 +1,6 @@
-package org.springframework.aop;
+package org.springframework.testfixture.aop;
+
+import org.springframework.aop.AfterReturningAdvice;
 
 import java.lang.reflect.Method;
 

@@ -1,5 +1,8 @@
 package org.springframework.aop;
 
+import org.springframework.testfixture.aop.WorldService;
+import org.springframework.testfixture.aop.WorldServiceInterceptor;
+
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Proxy;

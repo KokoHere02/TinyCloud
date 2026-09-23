@@ -1,5 +1,7 @@
 package org.springframework.aop;
 
+import org.springframework.testfixture.aop.HelloService;
+
 import java.lang.reflect.Method;
 
 import org.junit.Assert;
@@ -11,7 +13,7 @@ public class PointcutExpressionTest {
 
 	@Test
 	public void testPointcutExpression() throws Exception {
-		AspectJExpressionPointcut pointcut = new AspectJExpressionPointcut("execution(* org.springframework.aop.HelloService.*(..))");
+		AspectJExpressionPointcut pointcut = new AspectJExpressionPointcut("execution(* org.springframework.testfixture.aop.HelloService.*(..))");
 		Class<HelloService> clazz = HelloService.class;
 		Method method = clazz.getDeclaredMethod("sayHello");
 

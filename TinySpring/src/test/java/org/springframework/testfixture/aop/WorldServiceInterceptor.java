@@ -1,4 +1,6 @@
-package org.springframework.aop;
+package org.springframework.testfixture.aop;
+
+
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;

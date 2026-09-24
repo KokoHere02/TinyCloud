@@ -38,7 +38,19 @@ public class AspectJExpressionPointcut implements Pointcut, ClassFilter, MethodM
 
 	@Override
 	public boolean matcher(Class<?> clazz, Method method) {
-		return pointcutExpression.matchesMethodExecution(method).alwaysMatches();
+		Method targetMethod = resolveTargetMethod(clazz, method);
+		return pointcutExpression.matchesMethodExecution(targetMethod).alwaysMatches();
+	}
+
+	private Method resolveTargetMethod(Class<?> clazz, Method method) {
+		if (clazz == null) {
+			return method;
+		}
+		try {
+			return clazz.getMethod(method.getName(), method.getParameterTypes());
+		} catch (NoSuchMethodException e) {
+			return method;
+		}
 	}
 
 	@Override

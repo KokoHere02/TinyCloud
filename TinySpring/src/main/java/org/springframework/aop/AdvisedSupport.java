@@ -25,7 +25,7 @@ public class AdvisedSupport {
 
 	private MethodMatcher methodMatcher;
 
-	private transient Map<Integer, List<Object>> methodCache;
+	private transient Map<Method, List<Object>> methodCache;
 
 	private List<Advisor> advisors = new ArrayList<>();
 
@@ -80,13 +80,12 @@ public class AdvisedSupport {
 	}
 
 	public List<Object> getInterceptorsAndDynamicInterceptionAdvice(Method method, Class<?> targetClass) {
-		Integer cacheKey = method.hashCode();
-		List<Object> cached = this.methodCache.get(cacheKey);
+		List<Object> cached = this.methodCache.get(method);
 		if (cached == null) {
 			cached = this.advisorChainFactory.getInterceptorsAndDynamicInterceptionAdvice(
 				this, method, targetClass
 			);
-			this.methodCache.put(cacheKey, cached);
+			this.methodCache.put(method, cached);
 		}
 		return cached;
 	}

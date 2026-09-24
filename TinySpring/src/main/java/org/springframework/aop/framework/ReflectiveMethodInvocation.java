@@ -1,6 +1,7 @@
 package org.springframework.aop.framework;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -39,7 +40,11 @@ public class ReflectiveMethodInvocation implements MethodInvocation {
 	@Override
 	public Object proceed() throws Throwable {
 		if (this.currentInterceptorIndex == this.interceptorsAndDynamicMethodMatchers.size() - 1) {
-			return method.invoke(this.target, this.arguments);
+			try {
+				return method.invoke(this.target, this.arguments);
+			} catch (InvocationTargetException e) {
+				throw e.getTargetException();
+			}
 		}
 		Object interceptorOrInterceptionAdvice =
 			this.interceptorsAndDynamicMethodMatchers.get(++this.currentInterceptorIndex);

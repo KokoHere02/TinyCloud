@@ -44,7 +44,6 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 					TargetSource targetSource = new TargetSource(bean);
 					proxyFactory.setMethodMatcher(advisor.getPointcut().getMethodMatcher());
 					proxyFactory.setTargetSource(targetSource);
-					proxyFactory.setMethodInterceptor((MethodInterceptor) advisor.getAdvice());
 					proxyFactory.addAdvisor(advisor);
 				}
 			}

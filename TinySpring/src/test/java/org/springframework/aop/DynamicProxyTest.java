@@ -4,9 +4,9 @@ import org.springframework.testfixture.aop.WorldService;
 import org.springframework.testfixture.aop.WorldServiceImpl;
 import org.springframework.testfixture.aop.WorldServiceInterceptor;
 import org.springframework.testfixture.aop.WorldServiceBeforeAdvice;
-import org.springframework.testfixture.aop.WorldServiceAfterAdvice;
+
 import org.springframework.testfixture.aop.WorldServiceAfterReturnAdvice;
-import org.springframework.testfixture.aop.WorldServiceAroundAdvice;
+
 
 import org.aopalliance.intercept.MethodInterceptor;
 import java.util.Collections;
@@ -22,6 +22,8 @@ import org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor;
 import org.springframework.aop.framework.CglibAopProxy;
 import org.springframework.aop.framework.JdkDynamicAopProxy;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor;
+import org.springframework.aop.framework.adapter.AfterReturningAdviceInterceptor;
 
 /**
  * @author hch
@@ -77,8 +79,7 @@ public class DynamicProxyTest {
 	public void testBeforeAdvice() {
 		WorldServiceBeforeAdvice beforeAdvice = new WorldServiceBeforeAdvice();
 
-		GenericInterceptor interceptor = new GenericInterceptor();
-		interceptor.setBeforeAdvice(beforeAdvice);
+		MethodBeforeAdviceInterceptor interceptor = new MethodBeforeAdviceInterceptor(beforeAdvice);
 		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
@@ -86,45 +87,19 @@ public class DynamicProxyTest {
 	}
 
 	@Test
-	public void testAfterAdvice() {
-		WorldServiceAfterAdvice beforeAdvice = new WorldServiceAfterAdvice();
-
-		GenericInterceptor interceptor = new GenericInterceptor();
-		interceptor.setAfterAdvice(beforeAdvice);
-		setSingleAdvisor(interceptor);
-		ProxyFactory factory = configuredFactory();
-		WorldService worldService = (WorldService) factory.getProxy();
-		assertOutput(worldService, "The Earth is going to explode", "WorldServiceAdvice invock method after.....");
-	}
-
-	@Test
 	public void testAfterReturnAdvice() {
 		WorldServiceAfterReturnAdvice afterReturnAdvice = new WorldServiceAfterReturnAdvice();
 
-		GenericInterceptor interceptor = new GenericInterceptor();
-		interceptor.setAfterReturningAdvice(afterReturnAdvice);
+		AfterReturningAdviceInterceptor interceptor = new AfterReturningAdviceInterceptor(afterReturnAdvice);
 		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		assertOutput(worldService, "The Earth is going to explode", "WorldServiceAdvice invock method afterReturn value.....  null");
 	}
 
-	@Test
-	public void testAroundAdvice() {
-		WorldServiceAroundAdvice aroundAdvice = new WorldServiceAroundAdvice();
-
-		GenericInterceptor interceptor = new GenericInterceptor();
-		interceptor.setAroundAdvice(aroundAdvice);
-		setSingleAdvisor(interceptor);
-		ProxyFactory factory = configuredFactory();
-		WorldService worldService = (WorldService) factory.getProxy();
-		assertOutput(worldService, "[before]WorldServiceAdvice invock method AroundAdvice.....  ", "The Earth is going to explode", "[after]WorldServiceAdvice invock method AroundAdvice.....  ");
-	}
-
     @Test
     public void testAdvisor() {
-        GenericInterceptor interceptor = new GenericInterceptor();
-        interceptor.setBeforeAdvice(new WorldServiceBeforeAdvice());
+        MethodBeforeAdviceInterceptor interceptor = new MethodBeforeAdviceInterceptor(new WorldServiceBeforeAdvice());
         setSingleAdvisor(interceptor);
         assertTrue(advisedSupport.getAdvisors().get(0) instanceof PointcutAdvisor);
         WorldService proxy = (WorldService) configuredFactory().getProxy();

@@ -10,5 +10,4 @@ import org.aopalliance.aop.Advice;
  */
 public interface AfterAdvice extends Advice {
 
-	void after(Method method, Object[] args, Object target) throws Throwable;
 }

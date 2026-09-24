@@ -15,12 +15,7 @@
 
     <bean id="pointcutAdvisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">
         <property name="expression" value="execution(* org.springframework.testfixture.aop.WorldService.explode(..))"/>
-        <property name="advice" ref="methodInterceptor"/>
-    </bean>
-
-
-    <bean id="methodInterceptor" class="org.springframework.aop.GenericInterceptor">
-        <property name="beforeAdvice" ref="beforeAdvice"/>
+        <property name="advice" ref="beforeAdvice"/>
     </bean>
 
     <bean id="beforeAdvice" class="org.springframework.testfixture.aop.WorldServiceBeforeAdvice"/>

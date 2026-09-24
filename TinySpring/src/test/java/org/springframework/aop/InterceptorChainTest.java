@@ -11,6 +11,9 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
 import org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor;
+import org.springframework.aop.framework.adapter.AfterReturningAdviceInterceptor;
+import org.springframework.aop.framework.adapter.ThrowAdviceInterceptor;
 import org.springframework.testfixture.aop.WorldService;
 import org.springframework.testfixture.aop.WorldServiceImpl;
 import static org.junit.Assert.*;
@@ -108,6 +111,54 @@ public class InterceptorChainTest {
         assertEquals("cached", createProxy().getName());
     }
 
+    @Test
+    public void shouldComposeBeforeAndReturningAdvice() {
+        assertBeforeAndReturningOrder(false);
+    }
+
+    @Test
+    public void shouldKeepNotificationTimingWhenAdvisorOrderIsReversed() {
+        assertBeforeAndReturningOrder(true);
+    }
+
+    private void assertBeforeAndReturningOrder(boolean reversed) {
+        MethodBeforeAdviceInterceptor before = new MethodBeforeAdviceInterceptor((method, args, bean) -> {
+            assertSame(target, bean);
+            events.add("before");
+        });
+        AfterReturningAdviceInterceptor after = new AfterReturningAdviceInterceptor((result, method, args, bean) -> {
+            assertSame(target, bean);
+            assertEquals("earth", result);
+            events.add("afterReturning");
+        });
+        addAdvisor("getName", reversed ? after : before);
+        addAdvisor("getName", reversed ? before : after);
+        addAdvisor("getName", invocation -> {
+            events.add("target-entry");
+            return invocation.proceed();
+        });
+        assertEquals("earth", createProxy().getName());
+        assertEquals(Arrays.asList("before", "target-entry", "afterReturning"), events);
+    }
+
+    @Test
+    public void shouldComposeThrowsAdviceAndSkipReturningAdviceOnChainFailure() {
+        IllegalStateException failure = new IllegalStateException("downstream interceptor failed");
+        ThrowAdviceInterceptor throwsInterceptor = new ThrowAdviceInterceptor();
+        throwsInterceptor.setAdvice((error, method, args, bean) -> {
+            assertSame(failure, error);
+            assertSame(target, bean);
+            events.add("throws");
+        });
+        addAdvisor("getName", throwsInterceptor);
+        addAdvisor("getName", new AfterReturningAdviceInterceptor(
+                (value, method, args, bean) -> fail("Returning advice must not run on failure")));
+        addAdvisor("getName", invocation -> { throw failure; });
+
+        WorldService proxy = createProxy();
+        assertSame(failure, assertThrows(IllegalStateException.class, proxy::getName));
+        assertEquals(Arrays.asList("throws"), events);
+    }
     private void addAdvisor(String methodName, MethodInterceptor interceptor) {
         AspectJExpressionPointcutAdvisor advisor = new AspectJExpressionPointcutAdvisor();
         // Match methods on both the interface (JDK) and implementation (CGLIB).

@@ -8,8 +8,14 @@ import org.aopalliance.intercept.MethodInterceptor;
 
 import org.springframework.aop.AdvisedSupport;
 import org.springframework.aop.Advisor;
+import org.springframework.aop.AfterReturningAdvice;
+import org.springframework.aop.MethodBeforeAdvice;
 import org.springframework.aop.MethodMatcher;
+import org.springframework.aop.MethodThrowsAdvice;
 import org.springframework.aop.PointcutAdvisor;
+import org.springframework.aop.framework.adapter.AfterReturningAdviceInterceptor;
+import org.springframework.aop.framework.adapter.MethodBeforeAdviceInterceptor;
+import org.springframework.aop.framework.adapter.ThrowAdviceInterceptor;
 
 /**
  * @author hch
@@ -29,11 +35,36 @@ public class DefaultAdvisorChainFactory implements AdvisorChainFactory {
 				boolean match;
 				match = methodMatcher.matcher(actualClass, method);
 				if (match) {
-					MethodInterceptor interceptor = (MethodInterceptor) advisor.getAdvice();
+					MethodInterceptor interceptor = adaptAdvice(advisor.getAdvice());
 					interceptorList.add(interceptor);
 				}
 			}
 		}
 		return interceptorList;
+	}
+
+	private MethodInterceptor adaptAdvice(Object advice) {
+		if (advice instanceof MethodInterceptor) {
+			return (MethodInterceptor) advice;
+ 		}
+
+		if (advice instanceof MethodBeforeAdvice) {
+			return new MethodBeforeAdviceInterceptor((MethodBeforeAdvice) advice);
+		}
+
+		if (advice instanceof MethodThrowsAdvice) {
+			return new ThrowAdviceInterceptor((MethodThrowsAdvice) advice);
+		}
+
+		if (advice instanceof AfterReturningAdvice) {
+			return new AfterReturningAdviceInterceptor((AfterReturningAdvice) advice);
+		}
+
+		throw new IllegalArgumentException(
+			"Unsupported advice type: "
+				+ (advice == null
+				? "null"
+				: advice.getClass().getName())
+		);
 	}
 }

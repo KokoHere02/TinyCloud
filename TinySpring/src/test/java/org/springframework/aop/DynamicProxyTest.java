@@ -9,6 +9,7 @@ import org.springframework.testfixture.aop.WorldServiceAfterReturnAdvice;
 import org.springframework.testfixture.aop.WorldServiceAroundAdvice;
 
 import org.aopalliance.intercept.MethodInterceptor;
+import java.util.Collections;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +18,6 @@ import static org.junit.Assert.*;
 import org.junit.Before;
 import org.junit.Test;
 
-import org.springframework.aop.aspectj.AspectJExpressionPointcut;
 import org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor;
 import org.springframework.aop.framework.CglibAopProxy;
 import org.springframework.aop.framework.JdkDynamicAopProxy;
@@ -31,22 +31,13 @@ public class DynamicProxyTest {
 
 	private AdvisedSupport advisedSupport;
 
-	@Test
-	public void testJdkDynamicProxy() {
-		WorldService service = new WorldServiceImpl();
-
-		AdvisedSupport advisedSupport = new AdvisedSupport();
-		WorldServiceInterceptor methodInterceptor = new WorldServiceInterceptor();
-		TargetSource targetSource = new TargetSource(service);
-		MethodMatcher methodMatcher = new AspectJExpressionPointcut("execution(* org.springframework.testfixture.aop.WorldService.explode(..))").getMethodMatcher();
-
-		advisedSupport.setMethodInterceptor(methodInterceptor);
-		advisedSupport.setMethodMatcher(methodMatcher);
-		advisedSupport.setTargetSource(targetSource);
-		WorldService proxy = (WorldService) new JdkDynamicAopProxy(advisedSupport).getProxy();
-		assertOutput(proxy, "Do something before the earth explodes", "The Earth is going to explode", "Do something after the earth explodes");
-	}
-
+    @Test
+    public void testJdkDynamicProxy() {
+        WorldService proxy = (WorldService) new JdkDynamicAopProxy(advisedSupport).getProxy();
+        assertTrue(Proxy.isProxyClass(proxy.getClass()));
+        assertOutput(proxy, "Do something before the earth explodes",
+                "The Earth is going to explode", "Do something after the earth explodes");
+    }
 	@Before
 	public void setup() {
 		advisedSupport = new AdvisedSupport();
@@ -54,10 +45,9 @@ public class DynamicProxyTest {
 
 		TargetSource targetSource = new TargetSource(worldService);
 		WorldServiceInterceptor serviceInterceptor = new WorldServiceInterceptor();
-		MethodMatcher methodMatcher = new AspectJExpressionPointcut("execution(* org.springframework.testfixture.aop.WorldService.explode(..))").getMethodMatcher();
-		advisedSupport.setMethodMatcher(methodMatcher);
+
 		advisedSupport.setTargetSource(targetSource);
-		advisedSupport.setMethodInterceptor(serviceInterceptor);
+		setSingleAdvisor(serviceInterceptor);
 
 	}
 
@@ -89,7 +79,7 @@ public class DynamicProxyTest {
 
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setBeforeAdvice(beforeAdvice);
-		advisedSupport.setMethodInterceptor(interceptor);
+		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		assertOutput(worldService, "WorldServiceBeforeAdvice invock method before.....", "The Earth is going to explode");
@@ -101,7 +91,7 @@ public class DynamicProxyTest {
 
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAfterAdvice(beforeAdvice);
-		advisedSupport.setMethodInterceptor(interceptor);
+		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		assertOutput(worldService, "The Earth is going to explode", "WorldServiceAdvice invock method after.....");
@@ -113,7 +103,7 @@ public class DynamicProxyTest {
 
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAfterReturningAdvice(afterReturnAdvice);
-		advisedSupport.setMethodInterceptor(interceptor);
+		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		assertOutput(worldService, "The Earth is going to explode", "WorldServiceAdvice invock method afterReturn value.....  null");
@@ -125,39 +115,34 @@ public class DynamicProxyTest {
 
 		GenericInterceptor interceptor = new GenericInterceptor();
 		interceptor.setAroundAdvice(aroundAdvice);
-		advisedSupport.setMethodInterceptor(interceptor);
+		setSingleAdvisor(interceptor);
 		ProxyFactory factory = configuredFactory();
 		WorldService worldService = (WorldService) factory.getProxy();
 		assertOutput(worldService, "[before]WorldServiceAdvice invock method AroundAdvice.....  ", "The Earth is going to explode", "[after]WorldServiceAdvice invock method AroundAdvice.....  ");
 	}
 
-	@Test
-	public void testAdvisor() throws Exception {
-		WorldService worldService = new WorldServiceImpl();
+    @Test
+    public void testAdvisor() {
+        GenericInterceptor interceptor = new GenericInterceptor();
+        interceptor.setBeforeAdvice(new WorldServiceBeforeAdvice());
+        setSingleAdvisor(interceptor);
+        assertTrue(advisedSupport.getAdvisors().get(0) instanceof PointcutAdvisor);
+        WorldService proxy = (WorldService) configuredFactory().getProxy();
+        assertOutput(proxy, "WorldServiceBeforeAdvice invock method before.....",
+                "The Earth is going to explode");
+    }
 
-		String expression = "execution(* org.springframework.testfixture.aop.WorldService.explode(..))";
-		AspectJExpressionPointcutAdvisor advisor = new AspectJExpressionPointcutAdvisor();
-		advisor.setExpression(expression);
-		WorldServiceBeforeAdvice beforeAdvice = new WorldServiceBeforeAdvice();
-		GenericInterceptor interceptor = new GenericInterceptor();
-		interceptor.setBeforeAdvice(beforeAdvice);
-		advisor.setAdvice(interceptor);
-		ClassFilter classFilter = advisor.getPointcut().getClassFilter();
-		assertTrue(classFilter.matches(worldService.getClass()));
-		{
-			TargetSource targetSource = new TargetSource(worldService);
-			advisedSupport.setTargetSource(targetSource);
-			advisedSupport.setMethodInterceptor((MethodInterceptor) advisor.getAdvice());
-			advisedSupport.setMethodMatcher(advisor.getPointcut().getMethodMatcher());
-			WorldService proxy = (WorldService) configuredFactory().getProxy();
-			assertOutput(proxy, "WorldServiceBeforeAdvice invock method before.....", "The Earth is going to explode");
-		}
-	}
+    private void setSingleAdvisor(MethodInterceptor interceptor) {
+        AspectJExpressionPointcutAdvisor advisor = new AspectJExpressionPointcutAdvisor();
+        advisor.setExpression("execution(* org.springframework.testfixture.aop.WorldService.explode(..))");
+        advisor.setAdvice(interceptor);
+        advisedSupport.setAdvisors(Collections.singletonList(advisor));
+    }
     private ProxyFactory configuredFactory() {
         ProxyFactory factory = new ProxyFactory();
         factory.setTargetSource(advisedSupport.getTargetSource());
-        factory.setMethodMatcher(advisedSupport.getMethodMatcher());
-        factory.setMethodInterceptor(advisedSupport.getMethodInterceptor());
+        factory.setAdvisors(advisedSupport.getAdvisors());
+
         factory.setProxyTargetClass(advisedSupport.isProxyTargetClass());
         return factory;
     }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <!-- 当前项目解析的属性名是 lazyInit。 -->
+    <bean id="lazyBean" class="org.springframework.testfixture.beans.LazyBean" lazyInit="true">
+        <property name="name" value="created-on-demand"/>
+    </bean>
+    <bean id="defaultEagerBean" class="org.springframework.testfixture.beans.SimpleBean"/>
+    <bean id="explicitEagerBean" class="org.springframework.testfixture.beans.SimpleBean" lazyInit="false"/>
+</beans>

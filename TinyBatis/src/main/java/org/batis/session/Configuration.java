@@ -5,6 +5,7 @@ import java.util.Map;
 
 import javax.sql.DataSource;
 
+import org.batis.binding.MapperRegistry;
 import org.batis.mapping.MappedStatement;
 
 /**
@@ -14,6 +15,8 @@ import org.batis.mapping.MappedStatement;
 public class Configuration {
 
 	private DataSource dataSource;
+	protected final MapperRegistry mapperRegistry = new MapperRegistry(this);
+
 
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
@@ -28,6 +31,10 @@ public class Configuration {
 
 	public void addMappedStatement(MappedStatement mappedStatement) {
 		mappedStatements.put(mappedStatement.getId(), mappedStatement);
+	}
+
+	public <T> T getMapper(Class<T> type, SqlSession sqlSession) {
+		return mapperRegistry.getMapper(type, sqlSession);
 	}
 
 	public MappedStatement getMappedStatement(String id) {

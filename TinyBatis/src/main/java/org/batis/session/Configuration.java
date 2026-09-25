@@ -37,6 +37,10 @@ public class Configuration {
 		return mapperRegistry.getMapper(type, sqlSession);
 	}
 
+	public <T> void addMapper(Class<T> type) {
+		mapperRegistry.addMapper(type);
+	}
+
 	public MappedStatement getMappedStatement(String id) {
 		return mappedStatements.get(id);
 	}

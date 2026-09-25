@@ -35,6 +35,7 @@ public class DefaultSqlSessionTest {
 
 			Configuration configuration = new Configuration();
 			configuration.setDataSource(dataSource);
+			configuration.addMapper(UserMapper.class);
 			// 标识必须与代理生成的“接口全限定名 + 方法名”一致。
 			configuration.addMappedStatement(new MappedStatement(
 				UserMapper.class.getName() + ".selectOne",
@@ -69,6 +70,7 @@ public class DefaultSqlSessionTest {
 
 			Configuration configuration = new Configuration();
 			configuration.setDataSource(dataSource);
+			configuration.addMapper(UserMapper.class);
 
 			// 先注册 SQL，SqlSession 再通过 statementId 查找对应的 MappedStatement。
 			String statementId = UserMapper.class.getName() + ".selectOne";

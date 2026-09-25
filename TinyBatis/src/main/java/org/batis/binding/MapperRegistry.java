@@ -36,8 +36,8 @@ public class MapperRegistry {
 	}
 
 	public <T> void addMapper(Class<T> type) {
-		if (!type.isInterface()) {
-			if (!hasMapper(type)) {
+		if (type.isInterface()) {
+			if (hasMapper(type)) {
 				throw new RuntimeException("Type " + type + " is already known to the MapperRegistry.");
 			}
 

@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
     <modules>
         <module>TinySpring</module>
+        <module>TinyBatis</module>
     </modules>
 
     <properties>

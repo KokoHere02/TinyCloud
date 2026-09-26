@@ -4,5 +4,5 @@ import org.batis.entity.User;
 
 public interface UserMapper {
 
-	User selectOne(Long id);
+	User selectOne(User condition);
 }

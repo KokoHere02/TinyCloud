@@ -16,7 +16,7 @@ public class MappedStatementTest {
 		MappedStatement mappedStatement =
 			new MappedStatement(
 				"org.batis.example.UserMapper.selectById",
-				"SELECT id, name, age FROM user WHERE id = ?",
+				"SELECT id, name, age FROM user WHERE id = #{id}",
 				User.class
 			);
 

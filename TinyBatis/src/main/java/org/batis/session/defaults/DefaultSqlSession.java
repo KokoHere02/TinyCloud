@@ -3,8 +3,6 @@ package org.batis.session.defaults;
 
 import java.util.List;
 
-import javax.imageio.metadata.IIOInvalidTreeException;
-
 import org.batis.Executor;
 import org.batis.mapping.MappedStatement;
 import org.batis.session.Configuration;

@@ -39,7 +39,7 @@ public class DefaultSqlSessionTest {
 			// 标识必须与代理生成的“接口全限定名 + 方法名”一致。
 			configuration.addMappedStatement(new MappedStatement(
 				UserMapper.class.getName() + ".selectOne",
-				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = ?",
+				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = #{id}",
 				User.class
 			));
 
@@ -48,12 +48,15 @@ public class DefaultSqlSessionTest {
 			assertTrue(java.lang.reflect.Proxy.isProxyClass(mapper.getClass()));
 
 			// 接口调用进入 MapperProxy，再转交给 SqlSession.selectOne。
-			User user = mapper.selectOne(2L);
+			User condition = new User();
+			condition.setId(2L);
+			User user = mapper.selectOne(condition);
 			assertNotNull(user);
 			assertEquals(Long.valueOf(2L), user.getId());
 			assertEquals("Bob", user.getName());
 			assertEquals(Integer.valueOf(25), user.getAge());
-			assertNull(mapper.selectOne(999L));
+			condition.setId(999L);
+			assertNull(mapper.selectOne(condition));
 		}
 	}
 
@@ -76,15 +79,17 @@ public class DefaultSqlSessionTest {
 			String statementId = UserMapper.class.getName() + ".selectOne";
 			configuration.addMappedStatement(new MappedStatement(
 				statementId,
-				// 使用 ? 接收 Mapper 方法的参数；带引号的别名用于匹配 User 字段名。
-				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = ?",
+				// 使用 #{id} 读取参数对象的 id 属性；带引号的别名用于匹配 User 字段名。
+				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = #{id}",
 				User.class
 			));
 
 			SqlSession sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
 			UserMapper mapper = sqlSession.getMapper(UserMapper.class);
-			User user = mapper.selectOne(2L);
-//			User user = sqlSession.selectOne(statementId, 2L);
+			User condition = new User();
+			condition.setId(2L);
+			User user = mapper.selectOne(condition);
+//			User user = sqlSession.selectOne(statementId, condition);
 
 			assertNotNull(user);
 			assertEquals(Long.valueOf(2L), user.getId());

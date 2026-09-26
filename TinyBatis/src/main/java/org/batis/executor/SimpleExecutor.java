@@ -11,7 +11,11 @@ import java.util.List;
 import javax.sql.DataSource;
 
 import org.batis.Executor;
+import org.batis.executor.parameter.ParameterHandler;
+import org.batis.mapping.BoundSql;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlParser;
+import org.batis.scripting.defaults.DefaultParameterHandler;
 import org.batis.session.Configuration;
 
 /**
@@ -31,15 +35,15 @@ public class SimpleExecutor implements Executor {
 		String sql = mappedStatement.getSql();
 		Class<?> resultType = mappedStatement.getResultType();
 		DataSource dataSource = configuration.getDataSource();
+		BoundSql boundSql = SqlParser.parse(sql, parameter);
 
 		try (
 			Connection cone = dataSource.getConnection();
-			PreparedStatement preparedStatement = cone.prepareStatement(sql);
+			PreparedStatement preparedStatement = cone.prepareStatement(boundSql.getSql());
 			) {
 
-			if (parameter != null) {
-				preparedStatement.setObject(1, parameter);
-			}
+			ParameterHandler parameterHandler = new DefaultParameterHandler(boundSql);
+			parameterHandler.setParameters(preparedStatement);
 
 			try ( ResultSet resultSet = preparedStatement.executeQuery() ) {
 				List<T> queryResult = new ArrayList<>();

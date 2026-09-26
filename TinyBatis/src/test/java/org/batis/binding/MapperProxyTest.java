@@ -21,11 +21,14 @@ import static org.junit.Assert.*;
 public class MapperProxyTest {
 
 	public interface TestUserMapper {
-		User selectOne(Long id);
-		User findByName(String name);
+		User selectOne(User condition);
+		User findByName(User condition);
 		User findFirst();
-		User findWithoutMapping(Long id);
+		User findWithoutMapping(User condition);
 		List<User> findAll();
+		List<User> findByCondition(User condition);
+		List<User> findByOptionalName(User condition);
+		List<User> findByMissingProperty(User condition);
 	}
 
 	private Connection connection;
@@ -50,14 +53,24 @@ public class MapperProxyTest {
 		String selectSql = "SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users";
 		String namespace = TestUserMapper.class.getName();
 		configuration.addMappedStatement(new MappedStatement(
-			namespace + ".selectOne", selectSql + " WHERE id = ?", User.class));
+			namespace + ".selectOne", selectSql + " WHERE id = #{id}", User.class));
 		configuration.addMappedStatement(new MappedStatement(
-			namespace + ".findByName", selectSql + " WHERE name = ?", User.class));
+			namespace + ".findByName", selectSql + " WHERE name = #{name}", User.class));
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findFirst", selectSql + " ORDER BY id LIMIT 1", User.class));
 		// 按 id 排序，验证集合查询的顺序和每一行的对象映射。
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findAll", selectSql + " ORDER BY id", User.class));
+		// 属性在 SQL 中的顺序不必与 Java 类字段声明顺序一致。
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByCondition",
+			selectSql + " WHERE age >= #{age} AND name LIKE #{name} ORDER BY id", User.class));
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByOptionalName",
+			selectSql + " WHERE (CAST(#{name} AS VARCHAR) IS NULL OR name = #{name}) ORDER BY id",
+			User.class));
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByMissingProperty", selectSql + " WHERE age >= #{minAge}", User.class));
 
 		sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
 	}
@@ -73,22 +86,22 @@ public class MapperProxyTest {
 	public void testSelectOneThroughMapper() {
 		// getMapper → 注册表 → 代理工厂 → MapperProxy → MapperMethod → SqlSession → JDBC。
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
-		User alice = mapper.selectOne(1L);
+		User alice = mapper.selectOne(condition(1L, null, null));
 		assertUser(alice, 1L, "Alice", 20);
 
-		User bob = mapper.selectOne(2L);
+		User bob = mapper.selectOne(condition(2L, null, null));
 		assertUser(bob, 2L, "Bob", 25);
 		assertNotSame(alice, bob);
 		assertUser(alice, 1L, "Alice", 20);
-		assertNull(mapper.selectOne(999L));
+		assertNull(mapper.selectOne(condition(999L, null, null)));
 	}
 
 	@Test
 	public void testDifferentMethodsExecuteTheirOwnSql() {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
-		assertUser(mapper.selectOne(2L), 2L, "Bob", 25);
-		assertUser(mapper.findByName("Alice"), 1L, "Alice", 20);
-		assertNull(mapper.findByName("Unknown"));
+		assertUser(mapper.selectOne(condition(2L, null, null)), 2L, "Bob", 25);
+		assertUser(mapper.findByName(condition(null, "Alice", null)), 1L, "Alice", 20);
+		assertNull(mapper.findByName(condition(null, "Unknown", null)));
 	}
 
 	@Test
@@ -100,7 +113,7 @@ public class MapperProxyTest {
 	@Test
 	public void testRepeatedMapperCallReadsUpdatedData() throws Exception {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
-		User before = mapper.selectOne(1L);
+		User before = mapper.selectOne(condition(1L, null, null));
 		assertUser(before, 1L, "Alice", 20);
 
 		// 改变真实数据库内容，再通过同一个代理方法查询。
@@ -108,7 +121,7 @@ public class MapperProxyTest {
 			assertEquals(1, statement.executeUpdate("UPDATE users SET age = 21 WHERE id = 1"));
 		}
 
-		User after = mapper.selectOne(1L);
+		User after = mapper.selectOne(condition(1L, null, null));
 		assertUser(after, 1L, "Alice", 21);
 		assertNotSame(before, after);
 		assertUser(before, 1L, "Alice", 20);
@@ -119,12 +132,12 @@ public class MapperProxyTest {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
 		// 接口已注册，但这个方法没有对应 SQL；SqlCommand 应给出明确错误。
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-			() -> mapper.findWithoutMapping(1L));
+			() -> mapper.findWithoutMapping(condition(1L, null, null)));
 		assertTrue(error.getMessage().contains(
 			TestUserMapper.class.getName() + ".findWithoutMapping"));
 
 		// 失败后，已配置的方法仍能正常执行 SQL。
-		assertUser(mapper.selectOne(2L), 2L, "Bob", 25);
+		assertUser(mapper.selectOne(condition(2L, null, null)), 2L, "Bob", 25);
 	}
 
 	@Test
@@ -141,6 +154,61 @@ public class MapperProxyTest {
 			assertEquals(2, statement.executeUpdate("DELETE FROM users"));
 		}
 		assertTrue(mapper.findAll().isEmpty());
+	}
+
+	@Test
+	public void testMultipleBeanPropertiesThroughMapper() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		User query = condition(null, "%", 20);
+		List<User> users = mapper.findByCondition(query);
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+		assertNotSame(users.get(0), users.get(1));
+
+		query.setName("Alice");
+		users = mapper.findByCondition(query);
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		query.setAge(21);
+		assertTrue(mapper.findByCondition(query).isEmpty());
+	}
+
+	@Test
+	public void testRepeatedPropertyBindsEveryPlaceholder() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByOptionalName(condition(null, "Bob", null));
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 2L, "Bob", 25);
+		assertTrue(mapper.findByOptionalName(condition(null, "Unknown", null)).isEmpty());
+	}
+
+	@Test
+	public void testNullBeanPropertyIsBoundAsSqlNull() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByOptionalName(condition(null, null, null));
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+	}
+
+	@Test
+	public void testMissingBeanPropertyReportsItsName() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		// User 有 age，但没有 minAge，应该给出属性错误，而不是静默绑定 null。
+		RuntimeException error = assertThrows(RuntimeException.class,
+			() -> mapper.findByMissingProperty(condition(null, null, 20)));
+		assertTrue(error.getCause() instanceof IllegalArgumentException);
+		assertTrue(error.getCause().getMessage().contains("minAge"));
+		assertUser(mapper.findFirst(), 1L, "Alice", 20);
+	}
+
+	private static User condition(Long id, String name, Integer age) {
+		User condition = new User();
+		condition.setId(id);
+		condition.setName(name);
+		condition.setAge(age);
+		return condition;
 	}
 
 	private static void assertUser(User user, Long id, String name, Integer age) {

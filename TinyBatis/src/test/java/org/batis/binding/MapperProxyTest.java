@@ -2,6 +2,7 @@ package org.batis.binding;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.List;
 import java.util.UUID;
 
 import org.batis.entity.User;
@@ -23,6 +24,8 @@ public class MapperProxyTest {
 		User selectOne(Long id);
 		User findByName(String name);
 		User findFirst();
+		User findWithoutMapping(Long id);
+		List<User> findAll();
 	}
 
 	private Connection connection;
@@ -52,6 +55,9 @@ public class MapperProxyTest {
 			namespace + ".findByName", selectSql + " WHERE name = ?", User.class));
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findFirst", selectSql + " ORDER BY id LIMIT 1", User.class));
+		// 注册有效 SQL，让 findAll 的失败来自返回类型校验，而非缺失映射。
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findAll", selectSql + " ORDER BY id", User.class));
 
 		sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
 	}
@@ -65,7 +71,7 @@ public class MapperProxyTest {
 
 	@Test
 	public void testSelectOneThroughMapper() {
-		// getMapper → 注册表 → 代理工厂 → MapperProxy → SqlSession → JDBC。
+		// getMapper → 注册表 → 代理工厂 → MapperProxy → MapperMethod → SqlSession → JDBC。
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
 		User alice = mapper.selectOne(1L);
 		assertUser(alice, 1L, "Alice", 20);
@@ -88,6 +94,46 @@ public class MapperProxyTest {
 	@Test
 	public void testQueryWithoutArguments() {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		assertUser(mapper.findFirst(), 1L, "Alice", 20);
+	}
+
+	@Test
+	public void testRepeatedMapperCallReadsUpdatedData() throws Exception {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		User before = mapper.selectOne(1L);
+		assertUser(before, 1L, "Alice", 20);
+
+		// 改变真实数据库内容，再通过同一个代理方法查询。
+		try (Statement statement = connection.createStatement()) {
+			assertEquals(1, statement.executeUpdate("UPDATE users SET age = 21 WHERE id = 1"));
+		}
+
+		User after = mapper.selectOne(1L);
+		assertUser(after, 1L, "Alice", 21);
+		assertNotSame(before, after);
+		assertUser(before, 1L, "Alice", 20);
+	}
+
+	@Test
+	public void testMissingMappingIsReportedByMapperMethod() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		// 接口已注册，但这个方法没有对应 SQL；SqlCommand 应给出明确错误。
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> mapper.findWithoutMapping(1L));
+		assertTrue(error.getMessage().contains(
+			TestUserMapper.class.getName() + ".findWithoutMapping"));
+
+		// 失败后，已配置的方法仍能正常执行 SQL。
+		assertUser(mapper.selectOne(2L), 2L, "Bob", 25);
+	}
+
+	@Test
+	public void testCollectionReturnTypeIsRejectedByMapperMethod() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		// 当前 MapperMethod 仅支持单对象返回，不能把查询结果强转成 List。
+		UnsupportedOperationException error = assertThrows(UnsupportedOperationException.class,
+			() -> mapper.findAll());
+		assertTrue(error.getMessage().contains("single object"));
 		assertUser(mapper.findFirst(), 1L, "Alice", 20);
 	}
 

@@ -35,11 +35,8 @@ public class MapperProxy<T> implements InvocationHandler {
 			throw new UnsupportedOperationException("占时只支持一个参数查询");
 		}
 
-		String statemenId = mapperType.getName() + "." + method.getName();
-		Object parameter =
-			args == null || args.length == 0 ? null : args[0];
-
-		return sqlSession.selectOne(statemenId, parameter);
+		MapperMethod mapperMethod = new MapperMethod(mapperType, method, sqlSession.getConfiguration());
+		return mapperMethod.execute(sqlSession, args);
 	}
 
 }

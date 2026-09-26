@@ -1,7 +1,7 @@
 package org.batis.binding;
 
 import java.lang.reflect.Method;
-import java.util.Collection;
+import java.util.List;
 
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
@@ -22,7 +22,9 @@ public class MapperMethod {
 
 	public Object execute(SqlSession sqlSession,Object[] args) {
 		Object arg = methodSignature.convertArgsToSqlCommandParam(args);
-
+		if (methodSignature.isReturnsMany()) {
+			return sqlSession.selectList(sqlCommand.getName(), arg);
+		}
 		return sqlSession.selectOne(sqlCommand.getName(), arg);
 	}
 
@@ -43,15 +45,20 @@ public class MapperMethod {
 
 	public static class MethodSignature {
 
-		public MethodSignature(Method method) {
-			if (method.getParameterCount() > 1) {
-				throw new UnsupportedOperationException("Currently supports only zero or one parameter.");
-			}
+		private final boolean returnsMany;
+		private final Class<?> returnType;
 
-			Class<?> returnType = method.getReturnType();
-			if (returnType == void.class || returnType.isArray() || Collection.class.isAssignableFrom(returnType)) {
-				throw new UnsupportedOperationException("Currently, only returning a single object is supported.");
-			}
+		public MethodSignature(Method method) {
+
+			returnType =  method.getReturnType();
+			returnsMany = List.class.isAssignableFrom(returnType);
+//			if (returnType == void.class || returnType.isArray() || Collection.class.isAssignableFrom(returnType)) {
+//				throw new UnsupportedOperationException("Currently, only returning a single object is supported.");
+//			}
+		}
+
+		public boolean isReturnsMany() {
+			return returnsMany;
 		}
 
 		public Object convertArgsToSqlCommandParam(Object[] args) {

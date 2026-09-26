@@ -55,7 +55,7 @@ public class MapperProxyTest {
 			namespace + ".findByName", selectSql + " WHERE name = ?", User.class));
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findFirst", selectSql + " ORDER BY id LIMIT 1", User.class));
-		// 注册有效 SQL，让 findAll 的失败来自返回类型校验，而非缺失映射。
+		// 按 id 排序，验证集合查询的顺序和每一行的对象映射。
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findAll", selectSql + " ORDER BY id", User.class));
 
@@ -128,13 +128,19 @@ public class MapperProxyTest {
 	}
 
 	@Test
-	public void testCollectionReturnTypeIsRejectedByMapperMethod() {
+	public void testSelectListThroughMapper() throws Exception {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
-		// 当前 MapperMethod 仅支持单对象返回，不能把查询结果强转成 List。
-		UnsupportedOperationException error = assertThrows(UnsupportedOperationException.class,
-			() -> mapper.findAll());
-		assertTrue(error.getMessage().contains("single object"));
-		assertUser(mapper.findFirst(), 1L, "Alice", 20);
+		List<User> users = mapper.findAll();
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+		assertNotSame(users.get(0), users.get(1));
+
+		// 清空当前测试的内存表后，集合查询应返回空 List。
+		try (Statement statement = connection.createStatement()) {
+			assertEquals(2, statement.executeUpdate("DELETE FROM users"));
+		}
+		assertTrue(mapper.findAll().isEmpty());
 	}
 
 	private static void assertUser(User user, Long id, String name, Integer age) {

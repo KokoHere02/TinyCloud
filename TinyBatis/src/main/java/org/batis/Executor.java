@@ -1,5 +1,7 @@
 package org.batis;
 
+import java.util.List;
+
 import org.batis.mapping.MappedStatement;
 
 /**
@@ -8,7 +10,7 @@ import org.batis.mapping.MappedStatement;
  */
 public interface Executor {
 
-	<T> T query(
+	<T> List<T> query(
 		MappedStatement mappedStatement,
 		Object parameter
 	);

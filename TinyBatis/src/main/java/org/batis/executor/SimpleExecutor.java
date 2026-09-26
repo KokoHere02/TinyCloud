@@ -5,6 +5,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.sql.DataSource;
 
@@ -25,7 +27,7 @@ public class SimpleExecutor implements Executor {
 	}
 
 	@Override
-	public <T> T query(MappedStatement mappedStatement, Object parameter) {
+	public <T> List<T> query(MappedStatement mappedStatement, Object parameter) {
 		String sql = mappedStatement.getSql();
 		Class<?> resultType = mappedStatement.getResultType();
 		DataSource dataSource = configuration.getDataSource();
@@ -40,25 +42,26 @@ public class SimpleExecutor implements Executor {
 			}
 
 			try ( ResultSet resultSet = preparedStatement.executeQuery() ) {
+				List<T> queryResult = new ArrayList<>();
+				while (resultSet.next()) {
+					Object result = resultType.getDeclaredConstructor().newInstance();
+					ResultSetMetaData metaData = resultSet.getMetaData();
+					int columnCount = metaData.getColumnCount();
+					for (int i = 1; i <= columnCount; i++) {
+						String columnLabel = metaData.getColumnLabel(i);
+						Object value = resultSet.getObject(i);
+						Field field = resultType.getDeclaredField(columnLabel);
+						field.setAccessible(true);
+						field.set(result, value);
+					}
+					queryResult.add((T) result);
+				}
 
-				if (!resultSet.next()) {
-					return null;
-				}
-				Object result = resultType.getDeclaredConstructor().newInstance();
-				ResultSetMetaData metaData = resultSet.getMetaData();
-				int columnCount = metaData.getColumnCount();
-				for (int i = 1; i <= columnCount; i++) {
-					String columnLabel = metaData.getColumnLabel(i);
-					Object value = resultSet.getObject(i);
-					Field field = resultType.getDeclaredField(columnLabel);
-					field.setAccessible(true);
-					field.set(result, value);
-				}
-				return (T) result;
+				return queryResult;
 			}
 
 		} catch (Exception  e) {
-			throw new RuntimeException("执行查询或映射结果失败", e);
+			throw new RuntimeException("Failed to execute query or map results.", e);
 		}
 	}
 

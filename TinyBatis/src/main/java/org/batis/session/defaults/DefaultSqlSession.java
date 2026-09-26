@@ -1,6 +1,10 @@
 package org.batis.session.defaults;
 
 
+import java.util.List;
+
+import javax.imageio.metadata.IIOInvalidTreeException;
+
 import org.batis.Executor;
 import org.batis.mapping.MappedStatement;
 import org.batis.session.Configuration;
@@ -22,16 +26,28 @@ public class DefaultSqlSession implements SqlSession {
 
 	@Override
 	public <T> T selectOne(String statement) {
-		MappedStatement mappedStatement = configuration.getMappedStatement(statement);
-		Object result = executor.query(mappedStatement, null);
-		return (T) result;
+		return this.selectOne(statement, null);
 	}
 
 	@Override
 	public <T> T selectOne(String statement, Object parameter) {
+		List<T> result = this.selectList(statement, parameter);
+		if (result.size() == 1) {
+			return result.get(0);
+		}
+		if (result.size() > 1) {
+			throw new IllegalArgumentException(
+				"Expected one result (or null) to be returned by selectOne(), but found: " + result.size());
+		} else {
+			return null;
+		}
+	}
+
+	@Override
+	public <T> List<T> selectList(String statement, Object parameter) {
 		MappedStatement mappedStatement = configuration.getMappedStatement(statement);
-		Object result = executor.query(mappedStatement, parameter);
-		return (T) result;
+		List<T> result = executor.query(mappedStatement, parameter);
+		return result;
 	}
 
 	@Override
@@ -41,6 +57,11 @@ public class DefaultSqlSession implements SqlSession {
 		}
 
 		return configuration.getMapper(type, this);
+	}
+
+	@Override
+	public Configuration getConfiguration() {
+		return configuration;
 	}
 
 }

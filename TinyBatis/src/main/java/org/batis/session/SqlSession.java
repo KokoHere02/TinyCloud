@@ -1,5 +1,7 @@
 package org.batis.session;
 
+import java.util.List;
+
 /**
  * @author hch
  * @date 2026/9/25
@@ -10,6 +12,10 @@ public interface SqlSession extends Cloneable {
 
 	<T> T selectOne(String statement, Object parameter);
 
+	<T> List<T> selectList(String statement, Object parameter);
+
 	<T> T getMapper(Class<T> type);
+
+	Configuration getConfiguration();
 
 }

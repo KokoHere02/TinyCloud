@@ -3,6 +3,7 @@ package org.batis.binding;
 import java.lang.reflect.Method;
 import java.util.List;
 
+import org.batis.reflection.ParamNameResolver;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
 
@@ -47,14 +48,12 @@ public class MapperMethod {
 
 		private final boolean returnsMany;
 		private final Class<?> returnType;
+		private final ParamNameResolver paramNameResolver;
 
 		public MethodSignature(Method method) {
-
+			this.paramNameResolver = new ParamNameResolver(method);
 			returnType =  method.getReturnType();
 			returnsMany = List.class.isAssignableFrom(returnType);
-//			if (returnType == void.class || returnType.isArray() || Collection.class.isAssignableFrom(returnType)) {
-//				throw new UnsupportedOperationException("Currently, only returning a single object is supported.");
-//			}
 		}
 
 		public boolean isReturnsMany() {
@@ -62,7 +61,7 @@ public class MapperMethod {
 		}
 
 		public Object convertArgsToSqlCommandParam(Object[] args) {
-			return args == null || args.length == 0 ? null : args[0];
+			return paramNameResolver.getNamedParams(args);
 		}
 
 	}

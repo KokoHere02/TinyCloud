@@ -2,10 +2,12 @@ package org.batis.binding;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.lang.reflect.Parameter;
 import java.util.List;
 import java.util.UUID;
 
 import org.batis.entity.User;
+import org.batis.annotations.Param;
 import org.batis.executor.SimpleExecutor;
 import org.batis.mapping.MappedStatement;
 import org.batis.session.Configuration;
@@ -29,6 +31,11 @@ public class MapperProxyTest {
 		List<User> findByCondition(User condition);
 		List<User> findByOptionalName(User condition);
 		List<User> findByMissingProperty(User condition);
+		User findByAnnotatedId(@Param("id") Long id);
+		List<User> findByNamedArguments(@Param("pattern") String name, @Param("minAge") Integer age);
+		List<User> findByNullableName(@Param("name") String name, @Param("minAge") Integer age);
+		List<User> findByUnnamedArguments(String pattern, Integer minAge);
+		List<User> findByDuplicateNames(@Param("name") String first, @Param("name") String second);
 	}
 
 	private Connection connection;
@@ -71,6 +78,28 @@ public class MapperProxyTest {
 			User.class));
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findByMissingProperty", selectSql + " WHERE age >= #{minAge}", User.class));
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByAnnotatedId", selectSql + " WHERE id = #{id}", User.class));
+		// SQL 先绑定 age，再绑定 name，与方法实参的顺序相反。
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByNamedArguments",
+			selectSql + " WHERE age >= #{minAge} AND name LIKE #{pattern} ORDER BY id", User.class));
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByNullableName",
+			selectSql + " WHERE age >= #{minAge} AND (CAST(#{name} AS VARCHAR) IS NULL OR name = #{name}) ORDER BY id",
+			User.class));
+		// 开启 -parameters 时使用真实参数名，否则遵循当前的 param0、param1 规则。
+		Parameter[] parameters = TestUserMapper.class
+			.getMethod("findByUnnamedArguments", String.class, Integer.class).getParameters();
+		String firstName = parameters[0].isNamePresent() ? parameters[0].getName() : "param0";
+		String secondName = parameters[1].isNamePresent() ? parameters[1].getName() : "param1";
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByUnnamedArguments",
+			selectSql + " WHERE age >= #{" + secondName + "} AND name LIKE #{" + firstName + "} ORDER BY id",
+			User.class));
+		// 提供有效映射，让失败明确来自重复参数名校验。
+		configuration.addMappedStatement(new MappedStatement(
+			namespace + ".findByDuplicateNames", selectSql + " WHERE name = #{name}", User.class));
 
 		sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
 	}
@@ -201,6 +230,72 @@ public class MapperProxyTest {
 		assertTrue(error.getCause() instanceof IllegalArgumentException);
 		assertTrue(error.getCause().getMessage().contains("minAge"));
 		assertUser(mapper.findFirst(), 1L, "Alice", 20);
+	}
+
+	@Test
+	public void testSingleAnnotatedParameterExecutesSql() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		assertUser(mapper.findByAnnotatedId(2L), 2L, "Bob", 25);
+		assertNull(mapper.findByAnnotatedId(999L));
+	}
+
+	@Test
+	public void testAnnotatedArgumentsBindByNameInsteadOfPosition() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByNamedArguments("%", 20);
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+
+		users = mapper.findByNamedArguments("Alice", 20);
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertTrue(mapper.findByNamedArguments("Alice", 21).isEmpty());
+	}
+
+	@Test
+	public void testAnnotatedParameterCanAppearTwiceInSql() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByNullableName("Bob", 20);
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 2L, "Bob", 25);
+		assertTrue(mapper.findByNullableName("Unknown", 20).isEmpty());
+	}
+
+	@Test
+	public void testAnnotatedNullArgumentIsPreserved() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByNullableName(null, 20);
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+		users = mapper.findByNullableName(null, 25);
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 2L, "Bob", 25);
+	}
+
+	@Test
+	public void testUnannotatedArgumentsExecuteSql() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		List<User> users = mapper.findByUnnamedArguments("%", 20);
+		assertEquals(2, users.size());
+		assertUser(users.get(0), 1L, "Alice", 20);
+		assertUser(users.get(1), 2L, "Bob", 25);
+		users = mapper.findByUnnamedArguments("Bob", 25);
+		assertEquals(1, users.size());
+		assertUser(users.get(0), 2L, "Bob", 25);
+		assertTrue(mapper.findByUnnamedArguments("Bob", 26).isEmpty());
+	}
+
+	@Test
+	public void testDuplicateAnnotationNamesAreRejected() {
+		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> mapper.findByDuplicateNames("Alice", "Bob"));
+		assertTrue(error.getMessage().contains("Duplicate parameter name:name"));
+		assertTrue(error.getMessage().contains("findByDuplicateNames"));
+		// 异常不影响其他方法的正常查询。
+		assertUser(mapper.findByAnnotatedId(1L), 1L, "Alice", 20);
 	}
 
 	private static User condition(Long id, String name, Integer age) {

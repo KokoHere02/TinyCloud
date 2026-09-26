@@ -30,10 +30,6 @@ public class MapperProxy<T> implements InvocationHandler {
 				default -> throw new UnsupportedOperationException(method.getName());
 			};
 		}
-		// 占时只支持一个查询参数
-		if (method.getParameterCount() > 1) {
-			throw new UnsupportedOperationException("占时只支持一个参数查询");
-		}
 
 		MapperMethod mapperMethod = new MapperMethod(mapperType, method, sqlSession.getConfiguration());
 		return mapperMethod.execute(sqlSession, args);

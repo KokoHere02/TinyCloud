@@ -121,6 +121,16 @@ public class DefaultSqlSession implements SqlSession {
 		}
 	}
 
+	@Override
+	public int delete(String statement) {
+		return update(statement, null);
+	}
+
+	@Override
+	public int delete(String statement, Object parameter) {
+		return update(statement, parameter);
+	}
+
 	private boolean isCommitOrRollbackRequired(boolean force) {
 		return !autoCommit && dirty || force;
 	}

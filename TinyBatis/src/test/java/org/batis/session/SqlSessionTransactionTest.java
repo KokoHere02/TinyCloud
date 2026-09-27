@@ -3,6 +3,7 @@ package org.batis.session;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Map;
 import java.util.UUID;
 
 import org.batis.annotations.Param;
@@ -23,6 +24,7 @@ public class SqlSessionTransactionTest {
 		User selectOne(@Param("id") Long id);
 		int insert(User user);
 		int updateAge(@Param("id") Long id, @Param("age") Integer age);
+		int deleteById(@Param("id") Long id);
 	}
 
 	private Connection keeper;
@@ -49,6 +51,9 @@ public class SqlSessionTransactionTest {
 			"INSERT INTO users (id, name, age) VALUES (#{id}, #{name}, #{age})");
 		register(configuration, "updateAge", SqlCommandType.UPDATE,
 			"UPDATE users SET age = #{age} WHERE id = #{id}");
+		register(configuration, "deleteById", SqlCommandType.DELETE,
+			"DELETE FROM users WHERE id = #{id}");
+		register(configuration, "deleteAll", SqlCommandType.DELETE, "DELETE FROM users");
 		factory = new DefaultSqlSessionFactory(configuration);
 	}
 
@@ -154,6 +159,80 @@ public class SqlSessionTransactionTest {
 			session.rollback();
 		}
 		assertUser(readCommitted(2L), 2L, "Bob", 25);
+		assertUser(readCommitted(1L), 1L, "Alice", 20);
+	}
+
+	@Test
+	public void testDeleteWithParameterCommitsOnlyMatchingRow() {
+		try (SqlSession seed = factory.openSession(true)) {
+			assertEquals(1, seed.getMapper(TransactionMapper.class).insert(user(2L, "Bob", 25)));
+		}
+		try (SqlSession session = factory.openSession(false)) {
+			// 直接覆盖 SqlSession.delete(statement, parameter) 入口。
+			String statement = TransactionMapper.class.getName() + ".deleteById";
+			assertEquals(1, session.delete(statement, Map.of("id", 1L)));
+			assertEquals(0, session.delete(statement, Map.of("id", 1L)));
+			assertEquals(0, session.delete(statement, Map.of("id", 999L)));
+			assertNull(session.getMapper(TransactionMapper.class).selectOne(1L));
+			assertUser(readCommitted(1L), 1L, "Alice", 20);
+			session.commit();
+		}
+		assertNull(readCommitted(1L));
+		assertUser(readCommitted(2L), 2L, "Bob", 25);
+	}
+
+	@Test
+	public void testDeleteWithoutParameterRollsBackAllRows() {
+		try (SqlSession seed = factory.openSession(true)) {
+			assertEquals(1, seed.getMapper(TransactionMapper.class).insert(user(2L, "Bob", 25)));
+		}
+		try (SqlSession session = factory.openSession(false)) {
+			String statement = TransactionMapper.class.getName() + ".deleteAll";
+			assertEquals(2, session.delete(statement));
+			TransactionMapper mapper = session.getMapper(TransactionMapper.class);
+			assertNull(mapper.selectOne(1L));
+			assertNull(mapper.selectOne(2L));
+			assertEquals(0, session.delete(statement));
+			session.rollback();
+			assertUser(mapper.selectOne(1L), 1L, "Alice", 20);
+			assertUser(mapper.selectOne(2L), 2L, "Bob", 25);
+		}
+		assertUser(readCommitted(1L), 1L, "Alice", 20);
+		assertUser(readCommitted(2L), 2L, "Bob", 25);
+	}
+
+	@Test
+	public void testCloseRollsBackUncommittedDelete() {
+		try (SqlSession session = factory.openSession()) {
+			assertEquals(1, session.delete(
+				TransactionMapper.class.getName() + ".deleteById", Map.of("id", 1L)));
+			assertNull(session.getMapper(TransactionMapper.class).selectOne(1L));
+			// 不提交，关闭时应恢复被删除的数据。
+		}
+		assertUser(readCommitted(1L), 1L, "Alice", 20);
+	}
+
+	@Test
+	public void testAutoCommitDeleteCannotBeRolledBack() {
+		try (SqlSession session = factory.openSession(true)) {
+			assertEquals(1, session.delete(TransactionMapper.class.getName() + ".deleteAll"));
+			assertNull(readCommitted(1L));
+			session.rollback();
+			assertNull(readCommitted(1L));
+		}
+		assertNull(readCommitted(1L));
+	}
+
+	@Test
+	public void testMapperDeleteDispatchesDeleteCommand() {
+		try (SqlSession session = factory.openSession(false)) {
+			TransactionMapper mapper = session.getMapper(TransactionMapper.class);
+			assertEquals(1, mapper.deleteById(1L));
+			assertEquals(0, mapper.deleteById(999L));
+			assertNull(mapper.selectOne(1L));
+			session.rollback();
+			assertUser(mapper.selectOne(1L), 1L, "Alice", 20);
+		}
 		assertUser(readCommitted(1L), 1L, "Alice", 20);
 	}
 

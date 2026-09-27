@@ -1,6 +1,7 @@
 package org.batis.session.defaults;
 
 
+import java.sql.SQLException;
 import java.util.List;
 
 import org.batis.Executor;
@@ -16,10 +17,15 @@ public class DefaultSqlSession implements SqlSession {
 
 	private final Configuration configuration;
 	private final Executor executor;
+	private final boolean autoCommit;
 
-	public DefaultSqlSession(Configuration configuration, Executor executor) {
+	public DefaultSqlSession(Configuration configuration, Executor executor, boolean autoCommit) {
 		this.configuration = configuration;
 		this.executor = executor;
+		this.autoCommit = autoCommit;
+	}
+	public DefaultSqlSession(Configuration configuration, Executor executor) {
+		this(configuration, executor, false);
 	}
 
 	@Override
@@ -62,4 +68,40 @@ public class DefaultSqlSession implements SqlSession {
 		return configuration;
 	}
 
+	@Override
+	public void commit() {
+		commit(false);
+	}
+
+	@Override
+	public void commit(boolean force) {
+		try {
+			executor.commit(isCommitOrRollbackRequired(force));
+		} catch (SQLException e) {
+			throw new RuntimeException("Error committing transaction.  Cause: ", e);
+		}
+	}
+
+	@Override
+	public void rollback() {
+		rollback(false);
+	}
+
+	@Override
+	public void rollback(boolean force) {
+		try {
+			executor.rollback(isCommitOrRollbackRequired(force));
+		} catch (SQLException e) {
+			throw new RuntimeException("Error rolling back transaction.  Cause: ", e);
+		}
+	}
+
+	@Override
+	public void close() {
+		executor.close(isCommitOrRollbackRequired(false));
+	}
+	private boolean isCommitOrRollbackRequired(boolean force) {
+		// todo 占时使用 || 等后续添加了其他操作再进行修改
+		return !autoCommit || force;
+	}
 }

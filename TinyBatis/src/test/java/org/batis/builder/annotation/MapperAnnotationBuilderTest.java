@@ -8,10 +8,9 @@ import java.util.UUID;
 import org.batis.annotations.Param;
 import org.batis.annotations.Select;
 import org.batis.entity.User;
-import org.batis.executor.SimpleExecutor;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
-import org.batis.session.defaults.DefaultSqlSession;
+import org.batis.session.defaults.DefaultSqlSessionFactory;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.After;
 import org.junit.Before;
@@ -48,6 +47,7 @@ public class MapperAnnotationBuilderTest {
 
 	private Connection connection;
 	private AnnotatedUserMapper mapper;
+	private SqlSession sqlSession;
 
 	@Before
 	public void setUp() throws Exception {
@@ -64,14 +64,20 @@ public class MapperAnnotationBuilderTest {
 		configuration.setDataSource(dataSource);
 		// 只注册接口，由注解解析器自动创建 MappedStatement。
 		configuration.addMapper(AnnotatedUserMapper.class);
-		SqlSession sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
+		sqlSession = new DefaultSqlSessionFactory(configuration).openSession();
 		mapper = sqlSession.getMapper(AnnotatedUserMapper.class);
 	}
 
 	@After
 	public void tearDown() throws Exception {
-		if (connection != null) {
-			connection.close();
+		try {
+			if (sqlSession != null) {
+				sqlSession.close();
+			}
+		} finally {
+			if (connection != null) {
+				connection.close();
+			}
 		}
 	}
 

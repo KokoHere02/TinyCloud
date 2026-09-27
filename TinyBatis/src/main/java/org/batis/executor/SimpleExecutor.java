@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,6 +18,7 @@ import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlParser;
 import org.batis.scripting.defaults.DefaultParameterHandler;
 import org.batis.session.Configuration;
+import org.batis.transaction.Transaction;
 
 /**
  * @author hch
@@ -24,22 +26,35 @@ import org.batis.session.Configuration;
  */
 public class SimpleExecutor implements Executor {
 
+	private Transaction transaction;
 	private final Configuration configuration;
+	private boolean closed;
 
-	public SimpleExecutor(Configuration configuration) {
+	public SimpleExecutor(Configuration configuration, Transaction transaction) {
 		this.configuration = configuration;
+		this.transaction = transaction;
 	}
+
+
 
 	@Override
 	public <T> List<T> query(MappedStatement mappedStatement, Object parameter) {
+		if (closed) {
+			throw new IllegalStateException("Executor has been shut down.");
+		}
+
 		String sql = mappedStatement.getSql();
 		Class<?> resultType = mappedStatement.getResultType();
-		DataSource dataSource = configuration.getDataSource();
-		BoundSql boundSql = SqlParser.parse(sql, parameter);
 
+		BoundSql boundSql = SqlParser.parse(sql, parameter);
+		Connection conn = null;
+		try {
+			conn = transaction.getConnection();
+		} catch (SQLException e) {
+			throw new RuntimeException(e);
+		}
 		try (
-			Connection cone = dataSource.getConnection();
-			PreparedStatement preparedStatement = cone.prepareStatement(boundSql.getSql());
+			PreparedStatement preparedStatement = conn.prepareStatement(boundSql.getSql());
 			) {
 
 			ParameterHandler parameterHandler = new DefaultParameterHandler(boundSql);
@@ -66,6 +81,48 @@ public class SimpleExecutor implements Executor {
 
 		} catch (Exception  e) {
 			throw new RuntimeException("Failed to execute query or map results.", e);
+		}
+	}
+
+	@Override
+	public void close(boolean forceRollback) {
+		if (closed) {
+			return;
+		}
+		try {
+			try {
+				rollback(forceRollback);
+			} finally {
+				if (transaction != null) {
+					transaction.close();
+				}
+			}
+		} catch (SQLException e) {
+			throw new RuntimeException("Failed to close the transaction connection.", e);
+		} finally {
+			closed = true;
+		}
+	}
+
+	@Override
+	public void commit(boolean required) throws SQLException {
+		if (closed) {
+			throw new RuntimeException("Cannot commit, transaction is already closed");
+		}
+		if (required) {
+			transaction.commit();
+		}
+	}
+
+	@Override
+	public boolean isClosed() {
+		return closed;
+	}
+
+	@Override
+	public void rollback(boolean required) throws SQLException {
+		if (!closed && required) {
+			transaction.rollback();
 		}
 	}
 

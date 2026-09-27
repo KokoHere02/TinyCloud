@@ -6,9 +6,8 @@ import java.util.UUID;
 
 import org.batis.entity.User;
 import org.batis.example.UserMapper;
-import org.batis.executor.SimpleExecutor;
 import org.batis.mapping.MappedStatement;
-import org.batis.session.defaults.DefaultSqlSession;
+import org.batis.session.defaults.DefaultSqlSessionFactory;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.Test;
 
@@ -43,20 +42,21 @@ public class DefaultSqlSessionTest {
 				User.class
 			));
 
-			SqlSession sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
-			UserMapper mapper = sqlSession.getMapper(UserMapper.class);
-			assertTrue(java.lang.reflect.Proxy.isProxyClass(mapper.getClass()));
+			try (SqlSession sqlSession = new DefaultSqlSessionFactory(configuration).openSession()) {
+				UserMapper mapper = sqlSession.getMapper(UserMapper.class);
+				assertTrue(java.lang.reflect.Proxy.isProxyClass(mapper.getClass()));
 
-			// 接口调用进入 MapperProxy，再转交给 SqlSession.selectOne。
-			User condition = new User();
-			condition.setId(2L);
-			User user = mapper.selectOne(condition);
-			assertNotNull(user);
-			assertEquals(Long.valueOf(2L), user.getId());
-			assertEquals("Bob", user.getName());
-			assertEquals(Integer.valueOf(25), user.getAge());
-			condition.setId(999L);
-			assertNull(mapper.selectOne(condition));
+				// 接口调用进入 MapperProxy，再转交给 SqlSession.selectOne。
+				User condition = new User();
+				condition.setId(2L);
+				User user = mapper.selectOne(condition);
+				assertNotNull(user);
+				assertEquals(Long.valueOf(2L), user.getId());
+				assertEquals("Bob", user.getName());
+				assertEquals(Integer.valueOf(25), user.getAge());
+				condition.setId(999L);
+				assertNull(mapper.selectOne(condition));
+			}
 		}
 	}
 
@@ -84,17 +84,18 @@ public class DefaultSqlSessionTest {
 				User.class
 			));
 
-			SqlSession sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
-			UserMapper mapper = sqlSession.getMapper(UserMapper.class);
-			User condition = new User();
-			condition.setId(2L);
-			User user = mapper.selectOne(condition);
-//			User user = sqlSession.selectOne(statementId, condition);
+			try (SqlSession sqlSession = new DefaultSqlSessionFactory(configuration).openSession()) {
+				UserMapper mapper = sqlSession.getMapper(UserMapper.class);
+				User condition = new User();
+				condition.setId(2L);
+				User user = mapper.selectOne(condition);
+				// 也可以直接调用 sqlSession.selectOne(statementId, condition)。
 
-			assertNotNull(user);
-			assertEquals(Long.valueOf(2L), user.getId());
-			assertEquals("Bob", user.getName());
-			assertEquals(Integer.valueOf(25), user.getAge());
+				assertNotNull(user);
+				assertEquals(Long.valueOf(2L), user.getId());
+				assertEquals("Bob", user.getName());
+				assertEquals(Integer.valueOf(25), user.getAge());
+			}
 		}
 	}
 

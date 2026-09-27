@@ -8,11 +8,10 @@ import java.util.UUID;
 
 import org.batis.entity.User;
 import org.batis.annotations.Param;
-import org.batis.executor.SimpleExecutor;
 import org.batis.mapping.MappedStatement;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
-import org.batis.session.defaults.DefaultSqlSession;
+import org.batis.session.defaults.DefaultSqlSessionFactory;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.After;
 import org.junit.Before;
@@ -101,13 +100,19 @@ public class MapperProxyTest {
 		configuration.addMappedStatement(new MappedStatement(
 			namespace + ".findByDuplicateNames", selectSql + " WHERE name = #{name}", User.class));
 
-		sqlSession = new DefaultSqlSession(configuration, new SimpleExecutor(configuration));
+		sqlSession = new DefaultSqlSessionFactory(configuration).openSession();
 	}
 
 	@After
 	public void tearDown() throws Exception {
-		if (connection != null) {
-			connection.close();
+		try {
+			if (sqlSession != null) {
+				sqlSession.close();
+			}
+		} finally {
+			if (connection != null) {
+				connection.close();
+			}
 		}
 	}
 

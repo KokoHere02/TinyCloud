@@ -6,7 +6,7 @@ import java.util.List;
  * @author hch
  * @date 2026/9/25
  */
-public interface SqlSession extends Cloneable {
+public interface SqlSession extends AutoCloseable {
 
 	<T> T selectOne(String statement);
 
@@ -17,5 +17,15 @@ public interface SqlSession extends Cloneable {
 	<T> T getMapper(Class<T> type);
 
 	Configuration getConfiguration();
+
+	void commit();
+
+	void commit(boolean force);
+
+	void rollback();
+
+	void rollback(boolean force);
+
+	void close();
 
 }

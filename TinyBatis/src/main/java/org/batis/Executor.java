@@ -1,5 +1,6 @@
 package org.batis;
 
+import java.sql.SQLException;
 import java.util.List;
 
 import org.batis.mapping.MappedStatement;
@@ -14,5 +15,13 @@ public interface Executor {
 		MappedStatement mappedStatement,
 		Object parameter
 	);
+
+	void close(boolean forceRollback);
+
+	void commit(boolean required) throws SQLException;
+
+	void rollback(boolean required) throws SQLException;
+
+	boolean isClosed();
 
 }

@@ -3,6 +3,7 @@ package org.batis.binding;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.batis.builder.annotation.MapperAnnotationBuilder;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
 
@@ -44,6 +45,7 @@ public class MapperRegistry {
 			boolean loadCompleted = false;
 			try {
 				knownMappers.put(type, new MapperProxyFactory<>(type));
+				new MapperAnnotationBuilder(config, type).parse();
 				loadCompleted = true;
 			} finally {
 				if (!loadCompleted) {

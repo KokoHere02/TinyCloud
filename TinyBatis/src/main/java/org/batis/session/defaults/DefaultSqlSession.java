@@ -18,11 +18,13 @@ public class DefaultSqlSession implements SqlSession {
 	private final Configuration configuration;
 	private final Executor executor;
 	private final boolean autoCommit;
+	private boolean dirty;
 
 	public DefaultSqlSession(Configuration configuration, Executor executor, boolean autoCommit) {
 		this.configuration = configuration;
 		this.executor = executor;
 		this.autoCommit = autoCommit;
+		this.dirty = false;
 	}
 	public DefaultSqlSession(Configuration configuration, Executor executor) {
 		this(configuration, executor, false);
@@ -77,6 +79,7 @@ public class DefaultSqlSession implements SqlSession {
 	public void commit(boolean force) {
 		try {
 			executor.commit(isCommitOrRollbackRequired(force));
+			dirty = false;
 		} catch (SQLException e) {
 			throw new RuntimeException("Error committing transaction.  Cause: ", e);
 		}
@@ -91,6 +94,7 @@ public class DefaultSqlSession implements SqlSession {
 	public void rollback(boolean force) {
 		try {
 			executor.rollback(isCommitOrRollbackRequired(force));
+			dirty = false;
 		} catch (SQLException e) {
 			throw new RuntimeException("Error rolling back transaction.  Cause: ", e);
 		}
@@ -100,8 +104,24 @@ public class DefaultSqlSession implements SqlSession {
 	public void close() {
 		executor.close(isCommitOrRollbackRequired(false));
 	}
+
+	@Override
+	public int insert(String statement, Object parameter) {
+		return update(statement, parameter);
+	}
+
+	@Override
+	public int update(String statement, Object parameter) {
+		try {
+			dirty = true;
+			MappedStatement mappedStatement = configuration.getMappedStatement(statement);
+			return executor.update(mappedStatement, parameter);
+		} catch (Exception e) {
+			throw new RuntimeException("Error updating database.  Cause: ", e);
+		}
+	}
+
 	private boolean isCommitOrRollbackRequired(boolean force) {
-		// todo 占时使用 || 等后续添加了其他操作再进行修改
-		return !autoCommit || force;
+		return !autoCommit && dirty || force;
 	}
 }

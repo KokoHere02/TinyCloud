@@ -9,6 +9,7 @@ public class MappedStatement {
 	private String id;
 	private String sql;
 	private Class<?> resultType;
+	private SqlCommandType sqlCommandType = SqlCommandType.UNKNOWN;
 
 	public MappedStatement() {
 	}
@@ -41,6 +42,14 @@ public class MappedStatement {
 
 	public void setResultType(Class<?> resultType) {
 		this.resultType = resultType;
+	}
+
+	public SqlCommandType getSqlCommandType() {
+		return sqlCommandType;
+	}
+
+	public void setSqlCommandType(SqlCommandType sqlCommandType) {
+		this.sqlCommandType = sqlCommandType;
 	}
 
 }

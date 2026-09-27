@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.batis.annotations.Select;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;
 
 /**
@@ -29,6 +30,7 @@ public class MapperAnnotationBuilder {
 			Select select = method.getAnnotation(Select.class);
 			if (select != null) {
 				MappedStatement mappedStatement = new MappedStatement();
+				mappedStatement.setSqlCommandType(SqlCommandType.SELECT);
 				mappedStatement.setSql(String.join(" ", select.value()).trim());
 				mappedStatement.setId(type.getName() + "." + method.getName());
 				mappedStatement.setResultType(ResolveResultType(method));

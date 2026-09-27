@@ -28,4 +28,8 @@ public interface SqlSession extends AutoCloseable {
 
 	void close();
 
+	int insert(String statement, Object parameter);
+
+	int update(String statement, Object parameter);
+
 }

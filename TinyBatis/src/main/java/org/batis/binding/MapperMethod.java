@@ -3,9 +3,13 @@ package org.batis.binding;
 import java.lang.reflect.Method;
 import java.util.List;
 
+import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.reflection.ParamNameResolver;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
+
+import static org.batis.mapping.SqlCommandType.*;
 
 /**
  * @author hch
@@ -23,25 +27,46 @@ public class MapperMethod {
 
 	public Object execute(SqlSession sqlSession,Object[] args) {
 		Object arg = methodSignature.convertArgsToSqlCommandParam(args);
-		if (methodSignature.isReturnsMany()) {
-			return sqlSession.selectList(sqlCommand.getName(), arg);
+		if (sqlCommand.getType() == SqlCommandType.SELECT) {
+			if (methodSignature.isReturnsMany()) {
+				return sqlSession.selectList(sqlCommand.getName(), arg);
+			}
+			return sqlSession.selectOne(sqlCommand.getName(), arg);
+		} else {
+			if (sqlCommand.getType() == INSERT || sqlCommand.getType() == DELETE || sqlCommand.getType() == UPDATE) {
+				return sqlSession.update(sqlCommand.getName(), arg);
+			}
 		}
-		return sqlSession.selectOne(sqlCommand.getName(), arg);
+		return null;
 	}
 
 	public static class SqlCommand {
 
 		private final String name;
+		private final SqlCommandType type;
 
 		public SqlCommand(Class<?> mapperType, Method method, Configuration configuration) {
 			this.name = mapperType.getName() + "." + method.getName();
 			if (configuration.getMappedStatement(name) == null) {
 				throw new IllegalArgumentException("SQL mapping not found:" + name);
 			}
+			MappedStatement statement = configuration.getMappedStatement(this.name);
+			if (statement == null) {
+				throw new IllegalArgumentException("SQL mapping not found: " + name);
+			}
+			this.type = statement.getSqlCommandType();
+			if (type == null || type == SqlCommandType.UNKNOWN) {
+				throw new IllegalArgumentException("Unknown SQL command type: " + name);
+			}
 		}
 		public String getName() {
 			return name;
 		}
+
+		public SqlCommandType getType() {
+			return type;
+		}
+
 	}
 
 	public static class MethodSignature {

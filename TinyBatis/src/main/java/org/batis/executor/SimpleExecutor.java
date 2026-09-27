@@ -36,6 +36,26 @@ public class SimpleExecutor implements Executor {
 	}
 
 
+	@Override
+	public int update(MappedStatement mappedStatement, Object parameter) {
+		if (closed) {
+			throw new IllegalStateException("Executor has been shut down.");
+		}
+		BoundSql boundSql = SqlParser.parse(mappedStatement.getSql(), parameter);
+		Connection conn = null;
+		try {
+			conn = transaction.getConnection();
+		} catch (SQLException e) {
+			throw new RuntimeException(e);
+		}
+		try (PreparedStatement statement =
+			     conn.prepareStatement(boundSql.getSql()) ) {
+			new DefaultParameterHandler(boundSql).setParameters(statement);
+			return statement.executeUpdate();
+		} catch (SQLException e) {
+			throw new RuntimeException("Failed to execute update.", e);
+		}
+	}
 
 	@Override
 	public <T> List<T> query(MappedStatement mappedStatement, Object parameter) {

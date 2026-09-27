@@ -24,4 +24,9 @@ public interface Executor {
 
 	boolean isClosed();
 
+	int update(
+		MappedStatement mappedStatement,
+		Object parameter
+	);
+
 }

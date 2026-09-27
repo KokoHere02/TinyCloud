@@ -17,7 +17,6 @@ public class Configuration {
 	private DataSource dataSource;
 	protected final MapperRegistry mapperRegistry = new MapperRegistry(this);
 
-
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
 

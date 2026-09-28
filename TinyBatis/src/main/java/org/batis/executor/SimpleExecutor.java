@@ -83,25 +83,44 @@ public class SimpleExecutor implements Executor {
 			try ( ResultSet resultSet = preparedStatement.executeQuery() ) {
 				List<T> queryResult = new ArrayList<>();
 				while (resultSet.next()) {
-					Object result = resultType.getDeclaredConstructor().newInstance();
-					ResultSetMetaData metaData = resultSet.getMetaData();
-					int columnCount = metaData.getColumnCount();
-					for (int i = 1; i <= columnCount; i++) {
-						String columnLabel = metaData.getColumnLabel(i);
-						Object value = resultSet.getObject(i);
-						Field field = resultType.getDeclaredField(columnLabel);
-						field.setAccessible(true);
-						field.set(result, value);
-					}
-					queryResult.add((T) result);
+					queryResult.add((T) mapRow(resultSet, resultType));
 				}
-
 				return queryResult;
 			}
 
 		} catch (Exception  e) {
 			throw new RuntimeException("Failed to execute query or map results.", e);
 		}
+	}
+
+	private Object mapRow(ResultSet resultSet, Class<?> resultType) throws Exception {
+		if (DefaultParameterHandler.SimpleTypes.isSimpleType(resultType)) {
+			Class<?> targetType = resultType;
+			if (resultType == long.class) {
+				targetType = Long.class;
+			} else if (resultType == int.class) {
+				targetType = Integer.class;
+			} else if (resultType == boolean.class) {
+				targetType = Boolean.class;
+			}
+			Object value = resultSet.getObject(1, targetType);
+			if (value == null && resultType.isPrimitive()) {
+				throw new IllegalArgumentException(
+					"SQL NULL cannot be mapped to " + resultType.getName());
+			}
+			return value;
+		}
+		Object result = resultType.getDeclaredConstructor().newInstance();
+		ResultSetMetaData metaData = resultSet.getMetaData();
+		int columnCount = metaData.getColumnCount();
+		for (int i = 1; i <= columnCount; i++) {
+			String columnLabel = metaData.getColumnLabel(i);
+			Object value = resultSet.getObject(i);
+			Field field = resultType.getDeclaredField(columnLabel);
+			field.setAccessible(true);
+			field.set(result, value);
+		}
+		return result;
 	}
 
 	@Override

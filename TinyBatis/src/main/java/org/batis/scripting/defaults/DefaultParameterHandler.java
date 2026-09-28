@@ -50,6 +50,10 @@ public class DefaultParameterHandler implements ParameterHandler {
 			return map.get(property);
 		}
 
+		if (SimpleTypes.isSimpleType(parameterObject.getClass())) {
+			return parameterObject;
+		}
+
 		try {
 			for (PropertyDescriptor descriptor :
 				Introspector.getBeanInfo(parameterObject.getClass()).getPropertyDescriptors()) {
@@ -66,6 +70,18 @@ public class DefaultParameterHandler implements ParameterHandler {
 		throw new IllegalArgumentException(
 			"找不到可读属性：" + property
 		);
+	}
+
+	public final class SimpleTypes {
+		private SimpleTypes() {
+		}
+		public static boolean isSimpleType(Class<?> type) {
+			return type == long.class || type == Long.class
+				|| type == int.class || type == Integer.class
+				|| type == boolean.class || type == Boolean.class
+				|| type == String.class;
+		}
+
 	}
 
 }

@@ -31,13 +31,19 @@ public class MapperMethod {
 			if (methodSignature.isReturnsMany()) {
 				return sqlSession.selectList(sqlCommand.getName(), arg);
 			}
-			return sqlSession.selectOne(sqlCommand.getName(), arg);
+			Object result = sqlSession.selectOne(sqlCommand.getName(), arg);
+			if (result == null && methodSignature.returnType.isPrimitive()) {
+				throw new IllegalArgumentException(
+					"Mapper method " + sqlCommand.getName() + " returned null for primitive return type "
+						+ methodSignature.returnType.getName());
+			}
+			return result;
 		} else {
 			if (sqlCommand.getType() == INSERT || sqlCommand.getType() == DELETE || sqlCommand.getType() == UPDATE) {
 				return sqlSession.update(sqlCommand.getName(), arg);
 			}
 		}
-		return null;
+		throw new NullPointerException("Unknown annotation; the unrecognized name is: " + sqlCommand.getType());
 	}
 
 	public static class SqlCommand {

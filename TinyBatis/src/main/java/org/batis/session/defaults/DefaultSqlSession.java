@@ -2,10 +2,12 @@ package org.batis.session.defaults;
 
 
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.List;
 
 import org.batis.Executor;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
 
@@ -51,7 +53,7 @@ public class DefaultSqlSession implements SqlSession {
 
 	@Override
 	public <T> List<T> selectList(String statement, Object parameter) {
-		MappedStatement mappedStatement = configuration.getMappedStatement(statement);
+		MappedStatement mappedStatement = getValidatedStatement(statement,SqlCommandType.SELECT);
 		List<T> result = executor.query(mappedStatement, parameter);
 		return result;
 	}
@@ -114,7 +116,12 @@ public class DefaultSqlSession implements SqlSession {
 	public int update(String statement, Object parameter) {
 		try {
 			dirty = true;
-			MappedStatement mappedStatement = configuration.getMappedStatement(statement);
+			MappedStatement mappedStatement = getValidatedStatement(
+				statement,
+				SqlCommandType.INSERT,
+				SqlCommandType.UPDATE,
+				SqlCommandType.DELETE
+			);
 			return executor.update(mappedStatement, parameter);
 		} catch (Exception e) {
 			throw new RuntimeException("Error updating database.  Cause: ", e);
@@ -129,6 +136,27 @@ public class DefaultSqlSession implements SqlSession {
 	@Override
 	public int delete(String statement, Object parameter) {
 		return update(statement, parameter);
+	}
+
+	private MappedStatement getValidatedStatement(
+		String statementId,
+		SqlCommandType... allowedTypes
+	) {
+		MappedStatement statement = configuration.getMappedStatement(statementId);
+		if (statement == null) {
+			throw new IllegalArgumentException(
+				"Mapped statement not found: " + statementId);
+		}
+		SqlCommandType actualType = statement.getSqlCommandType();
+		for (SqlCommandType allowedType : allowedTypes) {
+			if (actualType == allowedType) {
+				return statement;
+			}
+		}
+		throw new IllegalArgumentException(
+			"SQL command type mismatch: statement=" + statementId
+				+ ", expected=" + Arrays.toString(allowedTypes)
+				+ ", actual=" + actualType);
 	}
 
 	private boolean isCommitOrRollbackRequired(boolean force) {

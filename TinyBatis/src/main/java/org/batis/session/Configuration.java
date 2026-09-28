@@ -1,6 +1,7 @@
 package org.batis.session;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.sql.DataSource;
@@ -36,6 +37,10 @@ public class Configuration {
 				"Duplicate mapped statement ID: " + id);
 		}
 		mappedStatements.put(id, mappedStatement);
+	}
+
+	public boolean hasMapper(Class<?> type) {
+		return mapperRegistry.hasMapper(type);
 	}
 
 	public <T> T getMapper(Class<T> type, SqlSession sqlSession) {

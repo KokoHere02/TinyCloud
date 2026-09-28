@@ -1,6 +1,9 @@
 package org.batis.builder.xml;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlCommandType;
@@ -78,6 +81,27 @@ public class XMLMapperBuilder {
 				default -> throw new IllegalArgumentException(
 					"Unsupported mapper element: " + element.getName());
 			};
+		}
+		loadMapperByNamespace(namespace);
+	}
+
+	private void loadMapperByNamespace(String namespace) {
+		try {
+			Class<?> mapperType = getClass().getClassLoader()
+				.loadClass(namespace);
+
+			if (!mapperType.isInterface()) {
+				throw new IllegalArgumentException(
+					"Mapper must be an interface: " + namespace);
+			}
+
+			if (!configuration.hasMapper(mapperType)) {
+				configuration.addMapper(mapperType);
+			}
+
+		} catch (ClassNotFoundException e) {
+			throw new IllegalArgumentException(
+				"Mapper interface not found: " + namespace, e);
 		}
 	}
 

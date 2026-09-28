@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="org.batis.builder.xml.XMLMapperBuilderTest$XmlUserMapper">
+    <select id="find" resultType="org.batis.entity.User">
+        SELECT id AS "id", name AS "name", age AS "age" FROM users WHERE id = #{id}
+    </select>
+    <select id="findAll" resultType="org.batis.entity.User">
+        SELECT id AS "id", name AS "name", age AS "age" FROM users ORDER BY id
+    </select>
+    <select id="count" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM users
+    </select>
+    <select id="findNames" resultType="java.lang.String">
+        SELECT name FROM users WHERE age &lt; #{age} ORDER BY id
+    </select>
+    <select id="findNamesCdata" resultType="java.lang.String"><![CDATA[
+        SELECT name FROM users WHERE age < #{age} ORDER BY id
+    ]]></select>
+    <!-- 写操作不需要 resultType。 -->
+    <insert id="insert">
+        INSERT INTO users (id, name, age) VALUES (#{id}, #{name}, #{age})
+    </insert>
+    <update id="update">
+        UPDATE users SET name = #{name}, age = #{age} WHERE id = #{id}
+    </update>
+    <delete id="delete">
+        DELETE FROM users WHERE id = #{id}
+    </delete>
+</mapper>

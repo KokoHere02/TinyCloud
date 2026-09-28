@@ -20,6 +20,13 @@ public class MappedStatement {
 		this.resultType = resultType;
 	}
 
+	public MappedStatement(String id, String sql, Class<?> resultType, SqlCommandType sqlCommandType) {
+		this.id = id;
+		this.sql = sql;
+		this.resultType = resultType;
+		this.sqlCommandType = sqlCommandType;
+	}
+
 	public String getId() {
 		return id;
 	}

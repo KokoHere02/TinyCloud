@@ -29,7 +29,13 @@ public class Configuration {
 	}
 
 	public void addMappedStatement(MappedStatement mappedStatement) {
-		mappedStatements.put(mappedStatement.getId(), mappedStatement);
+		String id = mappedStatement.getId();
+
+		if (mappedStatements.containsKey(id)) {
+			throw new IllegalArgumentException(
+				"Duplicate mapped statement ID: " + id);
+		}
+		mappedStatements.put(id, mappedStatement);
 	}
 
 	public <T> T getMapper(Class<T> type, SqlSession sqlSession) {

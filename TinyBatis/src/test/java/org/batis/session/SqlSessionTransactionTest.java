@@ -44,7 +44,7 @@ public class SqlSessionTransactionTest {
 		Configuration configuration = new Configuration();
 		configuration.setDataSource(dataSource);
 		configuration.addMapper(TransactionMapper.class);
-		// 写操作注解尚未实现，显式注册命令类型，查询和写入仍通过真实 Mapper 代理执行。
+		// 此处显式注册命令类型以独立验证事务，写操作注解由 MapperWriteAnnotationTest 覆盖。
 		register(configuration, "selectOne", SqlCommandType.SELECT,
 			"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = #{id}");
 		register(configuration, "insert", SqlCommandType.INSERT,

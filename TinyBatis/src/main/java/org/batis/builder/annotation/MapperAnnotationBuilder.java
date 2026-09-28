@@ -6,7 +6,10 @@ import java.lang.reflect.Type;
 import java.util.Collection;
 import java.util.List;
 
+import org.batis.annotations.Delete;
+import org.batis.annotations.Insert;
 import org.batis.annotations.Select;
+import org.batis.annotations.Update;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;
@@ -28,18 +31,47 @@ public class MapperAnnotationBuilder {
 	public void parse() {
 		for (Method method : type.getMethods()) {
 			Select select = method.getAnnotation(Select.class);
-			if (select != null) {
-				MappedStatement mappedStatement = new MappedStatement();
-				mappedStatement.setSqlCommandType(SqlCommandType.SELECT);
-				mappedStatement.setSql(String.join(" ", select.value()).trim());
-				mappedStatement.setId(type.getName() + "." + method.getName());
-				mappedStatement.setResultType(ResolveResultType(method));
-				configuration.addMappedStatement(mappedStatement);
+			boolean hasSelectAnnotation = select != null;
+			if (hasSelectAnnotation) {
+				addMappedStatement(method, SqlCommandType.SELECT, select.value());
+			}
+
+			Insert insert = method.getAnnotation(Insert.class);
+			if (insert != null) {
+				checkMultipleAnnotations(hasSelectAnnotation);
+				addMappedStatement(method, SqlCommandType.INSERT, insert.value());
+			}
+
+			Delete delete = method.getAnnotation(Delete.class);
+			if (delete != null) {
+				checkMultipleAnnotations(hasSelectAnnotation);
+				addMappedStatement(method, SqlCommandType.DELETE, delete.value());
+			}
+
+			Update update = method.getAnnotation(Update.class);
+			if (update != null) {
+				checkMultipleAnnotations(hasSelectAnnotation);
+				addMappedStatement(method, SqlCommandType.UPDATE, update.value());
 			}
 		}
 	}
 
-	private Class<?> ResolveResultType(Method method) {
+	private void checkMultipleAnnotations(boolean hasSelectAnnotation) {
+		if (hasSelectAnnotation) {
+			throw new RuntimeException("Multiple annotations are not supported.");
+		}
+	}
+
+	private void addMappedStatement(Method method, SqlCommandType commandType, String[] sqlFragments) {
+		MappedStatement mappedStatement = new MappedStatement();
+		mappedStatement.setSqlCommandType(commandType);
+		mappedStatement.setSql(String.join(" ", sqlFragments).trim());
+		mappedStatement.setId(type.getName() + "." + method.getName());
+		mappedStatement.setResultType(resolveResultType(method));
+		configuration.addMappedStatement(mappedStatement);
+	}
+
+	private Class<?> resolveResultType(Method method) {
 		Class<?> returnType = method.getReturnType();
 		if (List.class.isAssignableFrom(returnType)) {
 			Type genericReturnType = method.getGenericReturnType();

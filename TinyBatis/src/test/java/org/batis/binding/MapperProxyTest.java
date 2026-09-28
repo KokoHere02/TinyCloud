@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.batis.entity.User;
 import org.batis.annotations.Param;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
 import org.batis.session.defaults.DefaultSqlSessionFactory;
@@ -58,32 +59,32 @@ public class MapperProxyTest {
 		// 每个接口方法对应一条真实 SQL；别名大小写与 User 字段一致。
 		String selectSql = "SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users";
 		String namespace = TestUserMapper.class.getName();
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".selectOne", selectSql + " WHERE id = #{id}", User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByName", selectSql + " WHERE name = #{name}", User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findFirst", selectSql + " ORDER BY id LIMIT 1", User.class));
 		// 按 id 排序，验证集合查询的顺序和每一行的对象映射。
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findAll", selectSql + " ORDER BY id", User.class));
 		// 属性在 SQL 中的顺序不必与 Java 类字段声明顺序一致。
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByCondition",
 			selectSql + " WHERE age >= #{age} AND name LIKE #{name} ORDER BY id", User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByOptionalName",
 			selectSql + " WHERE (CAST(#{name} AS VARCHAR) IS NULL OR name = #{name}) ORDER BY id",
 			User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByMissingProperty", selectSql + " WHERE age >= #{minAge}", User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByAnnotatedId", selectSql + " WHERE id = #{id}", User.class));
 		// SQL 先绑定 age，再绑定 name，与方法实参的顺序相反。
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByNamedArguments",
 			selectSql + " WHERE age >= #{minAge} AND name LIKE #{pattern} ORDER BY id", User.class));
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByNullableName",
 			selectSql + " WHERE age >= #{minAge} AND (CAST(#{name} AS VARCHAR) IS NULL OR name = #{name}) ORDER BY id",
 			User.class));
@@ -92,12 +93,12 @@ public class MapperProxyTest {
 			.getMethod("findByUnnamedArguments", String.class, Integer.class).getParameters();
 		String firstName = parameters[0].isNamePresent() ? parameters[0].getName() : "param0";
 		String secondName = parameters[1].isNamePresent() ? parameters[1].getName() : "param1";
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByUnnamedArguments",
 			selectSql + " WHERE age >= #{" + secondName + "} AND name LIKE #{" + firstName + "} ORDER BY id",
 			User.class));
 		// 提供有效映射，让失败明确来自重复参数名校验。
-		configuration.addMappedStatement(new MappedStatement(
+		configuration.addMappedStatement(selectStatement(
 			namespace + ".findByDuplicateNames", selectSql + " WHERE name = #{name}", User.class));
 
 		sqlSession = new DefaultSqlSessionFactory(configuration).openSession();
@@ -316,5 +317,10 @@ public class MapperProxyTest {
 		assertEquals(id, user.getId());
 		assertEquals(name, user.getName());
 		assertEquals(age, user.getAge());
+	}
+	private static MappedStatement selectStatement(String id, String sql, Class<?> resultType) {
+		MappedStatement statement = new MappedStatement(id, sql, resultType);
+		statement.setSqlCommandType(SqlCommandType.SELECT);
+		return statement;
 	}
 }

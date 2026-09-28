@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.batis.entity.User;
 import org.batis.example.UserMapper;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.session.defaults.DefaultSqlSessionFactory;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.Test;
@@ -36,7 +37,7 @@ public class DefaultSqlSessionTest {
 			configuration.setDataSource(dataSource);
 			configuration.addMapper(UserMapper.class);
 			// 标识必须与代理生成的“接口全限定名 + 方法名”一致。
-			configuration.addMappedStatement(new MappedStatement(
+			configuration.addMappedStatement(selectStatement(
 				UserMapper.class.getName() + ".selectOne",
 				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = #{id}",
 				User.class
@@ -77,7 +78,7 @@ public class DefaultSqlSessionTest {
 
 			// 先注册 SQL，SqlSession 再通过 statementId 查找对应的 MappedStatement。
 			String statementId = UserMapper.class.getName() + ".selectOne";
-			configuration.addMappedStatement(new MappedStatement(
+			configuration.addMappedStatement(selectStatement(
 				statementId,
 				// 使用 #{id} 读取参数对象的 id 属性；带引号的别名用于匹配 User 字段名。
 				"SELECT id AS \"id\", name AS \"name\", age AS \"age\" FROM users WHERE id = #{id}",
@@ -99,4 +100,9 @@ public class DefaultSqlSessionTest {
 		}
 	}
 
+	private static MappedStatement selectStatement(String id, String sql, Class<?> resultType) {
+		MappedStatement statement = new MappedStatement(id, sql, resultType);
+		statement.setSqlCommandType(SqlCommandType.SELECT);
+		return statement;
+	}
 }

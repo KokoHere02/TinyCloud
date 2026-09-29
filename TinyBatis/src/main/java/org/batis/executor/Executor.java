@@ -1,4 +1,4 @@
-package org.batis;
+package org.batis.executor;
 
 import java.sql.SQLException;
 import java.util.List;

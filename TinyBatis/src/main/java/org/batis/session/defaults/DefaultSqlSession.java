@@ -5,7 +5,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 
-import org.batis.Executor;
+import org.batis.executor.Executor;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;

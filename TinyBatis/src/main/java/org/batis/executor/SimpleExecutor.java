@@ -1,22 +1,15 @@
 package org.batis.executor;
 
-import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 
-import javax.sql.DataSource;
-
-import org.batis.Executor;
-import org.batis.executor.parameter.ParameterHandler;
+import org.batis.executor.statement.PreparedStatementHandler;
+import org.batis.executor.statement.StatementHandler;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlParser;
-import org.batis.scripting.defaults.DefaultParameterHandler;
 import org.batis.session.Configuration;
 import org.batis.transaction.Transaction;
 
@@ -35,7 +28,6 @@ public class SimpleExecutor implements Executor {
 		this.transaction = transaction;
 	}
 
-
 	@Override
 	public int update(MappedStatement mappedStatement, Object parameter) {
 		if (closed) {
@@ -48,12 +40,13 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		try (PreparedStatement statement =
-			     conn.prepareStatement(boundSql.getSql()) ) {
-			new DefaultParameterHandler(boundSql).setParameters(statement);
-			return statement.executeUpdate();
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql);
+
+		try (PreparedStatement prepare = handler.prepare(conn)){
+			handler.parameterize(prepare);
+			return handler.update(prepare);
 		} catch (SQLException e) {
-			throw new RuntimeException("Failed to execute update.", e);
+			throw new RuntimeException("Failed to execute update."  + mappedStatement.getId(), e);
 		}
 	}
 
@@ -64,7 +57,6 @@ public class SimpleExecutor implements Executor {
 		}
 
 		String sql = mappedStatement.getSql();
-		Class<?> resultType = mappedStatement.getResultType();
 
 		BoundSql boundSql = SqlParser.parse(sql, parameter);
 		Connection conn = null;
@@ -73,54 +65,15 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql);
 		try (
-			PreparedStatement preparedStatement = conn.prepareStatement(boundSql.getSql());
+			PreparedStatement preparedStatement = handler.prepare(conn);
 			) {
-
-			ParameterHandler parameterHandler = new DefaultParameterHandler(boundSql);
-			parameterHandler.setParameters(preparedStatement);
-
-			try ( ResultSet resultSet = preparedStatement.executeQuery() ) {
-				List<T> queryResult = new ArrayList<>();
-				while (resultSet.next()) {
-					queryResult.add((T) mapRow(resultSet, resultType));
-				}
-				return queryResult;
-			}
-
+			handler.parameterize(preparedStatement);
+			return handler.query(preparedStatement);
 		} catch (Exception  e) {
 			throw new RuntimeException("Failed to execute query or map results.", e);
 		}
-	}
-
-	private Object mapRow(ResultSet resultSet, Class<?> resultType) throws Exception {
-		if (DefaultParameterHandler.SimpleTypes.isSimpleType(resultType)) {
-			Class<?> targetType = resultType;
-			if (resultType == long.class) {
-				targetType = Long.class;
-			} else if (resultType == int.class) {
-				targetType = Integer.class;
-			} else if (resultType == boolean.class) {
-				targetType = Boolean.class;
-			}
-			Object value = resultSet.getObject(1, targetType);
-			if (value == null && resultType.isPrimitive()) {
-				throw new IllegalArgumentException(
-					"SQL NULL cannot be mapped to " + resultType.getName());
-			}
-			return value;
-		}
-		Object result = resultType.getDeclaredConstructor().newInstance();
-		ResultSetMetaData metaData = resultSet.getMetaData();
-		int columnCount = metaData.getColumnCount();
-		for (int i = 1; i <= columnCount; i++) {
-			String columnLabel = metaData.getColumnLabel(i);
-			Object value = resultSet.getObject(i);
-			Field field = resultType.getDeclaredField(columnLabel);
-			field.setAccessible(true);
-			field.set(result, value);
-		}
-		return result;
 	}
 
 	@Override

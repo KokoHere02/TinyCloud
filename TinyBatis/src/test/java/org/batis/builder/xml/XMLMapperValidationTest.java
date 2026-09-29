@@ -73,11 +73,11 @@ public class XMLMapperValidationTest {
 	}
 
 	@Test
-	public void testRejectsDynamicSqlInsteadOfFlatteningIt() {
-		assertInvalid(mapper("<select id='find' resultType='java.lang.Long'>SELECT 1 <if test='id != null'>WHERE id = #{id}</if></select>"),
-			"Dynamic SQL is not supported: example.Mapper.find");
+	public void testRejectsUnsupportedDynamicTagsInsteadOfFlatteningThem() {
+		assertInvalid(mapper("<select id='find' resultType='java.lang.Long'>SELECT 1 <unknown>WHERE id = #{id}</unknown></select>"),
+			"Unsupported SQL tag: unknown");
 		assertInvalid(mapper("<update id='change'>UPDATE users <set>name = #{name}</set></update>"),
-			"Dynamic SQL is not supported: example.Mapper.change");
+			"Unsupported SQL tag: set");
 	}
 
 	@Test
@@ -86,7 +86,8 @@ public class XMLMapperValidationTest {
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 			() -> parse(configuration, mapper("<delete id='remove'>DELETE FROM users WHERE id = 1</delete><delete id='remove'>DELETE FROM users</delete>")));
 		assertTrue(error.getMessage().contains("Duplicate mapped statement ID: example.Mapper.remove"));
-		assertEquals("DELETE FROM users WHERE id = 1", configuration.getMappedStatement("example.Mapper.remove").getSql());
+		assertEquals("DELETE FROM users WHERE id = 1", configuration.getMappedStatement("example.Mapper.remove")
+			.getSqlSource().getBoundSql(null).getSql());
 	}
 
 	@Test

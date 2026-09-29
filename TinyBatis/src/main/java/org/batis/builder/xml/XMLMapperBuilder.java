@@ -1,12 +1,11 @@
 package org.batis.builder.xml;
 
-import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlCommandType;
+import org.batis.mapping.SqlSource;
+import org.batis.scripting.xmltags.XMLScriptBuilder;
 import org.batis.session.Configuration;
 import org.dom4j.Document;
 import org.dom4j.DocumentException;
@@ -126,15 +125,10 @@ public class XMLMapperBuilder {
 			}
 			resultType = formClass(typeName.trim());
 		}
-
-		if (!element.elements().isEmpty()) {
-			throw new IllegalArgumentException(
-				"Dynamic SQL is not supported: " + statementId);
-		}
-
+		SqlSource sqlSource = new XMLScriptBuilder().parseScriptNode(element);
 		return new MappedStatement(
 			statementId,
-			element.getStringValue(),
+			sqlSource,
 			resultType,
 			commandType
 		);

@@ -63,11 +63,12 @@ public class MapperAnnotationBuilder {
 	}
 
 	private void addMappedStatement(Method method, SqlCommandType commandType, String[] sqlFragments) {
-		MappedStatement mappedStatement = new MappedStatement();
-		mappedStatement.setSqlCommandType(commandType);
-		mappedStatement.setSql(String.join(" ", sqlFragments).trim());
-		mappedStatement.setId(type.getName() + "." + method.getName());
-		mappedStatement.setResultType(resolveResultType(method));
+		MappedStatement mappedStatement = new MappedStatement(
+			type.getName() + "." + method.getName(),
+			String.join(" ", sqlFragments).trim(),
+			resolveResultType(method),
+			commandType
+		);
 		configuration.addMappedStatement(mappedStatement);
 	}
 

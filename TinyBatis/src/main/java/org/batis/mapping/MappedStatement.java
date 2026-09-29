@@ -9,7 +9,6 @@ import org.batis.builder.StaticSqlSource;
 public class MappedStatement {
 
 	private String id;
-	private String sql;
 	private Class<?> resultType;
 	private SqlSource sqlSource;
 	private SqlCommandType sqlCommandType = SqlCommandType.UNKNOWN;
@@ -20,7 +19,14 @@ public class MappedStatement {
 	public MappedStatement(String id, String sql, Class<?> resultType) {
 		this.id = id;
 		this.resultType = resultType;
-		setSql(sql);
+		this.sqlSource = new StaticSqlSource(sql);
+	}
+
+	public MappedStatement(String id, SqlSource sqlSource, Class<?> resultType, SqlCommandType sqlCommandType) {
+		this.id = id;
+		this.resultType = resultType;
+		this.sqlSource = sqlSource;
+		this.sqlCommandType = sqlCommandType;
 	}
 
 	public MappedStatement(String id, String sql, Class<?> resultType, SqlCommandType sqlCommandType) {
@@ -42,15 +48,6 @@ public class MappedStatement {
 
 	public void setId(String id) {
 		this.id = id;
-	}
-
-	public String getSql() {
-		return sql;
-	}
-
-	public void setSql(String sql) {
-		this.sql = sql;
-		this.sqlSource = new StaticSqlSource(sql);
 	}
 
 	public Class<?> getResultType() {

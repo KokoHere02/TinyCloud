@@ -31,6 +31,8 @@ public class XMLDynamicIfTest {
 		List<String> nested(User condition);
 		List<String> all();
 		List<String> findWithWhere(User condition);
+		int updateWithSet(User user);
+		User findById(Long id);
 	}
 
 	private Connection keeper;
@@ -73,6 +75,17 @@ public class XMLDynamicIfTest {
 			      <if test="age != null">AND age >= #{age}</if>
 			    </where>
 			    ORDER BY id
+			  </select>
+			  <update id="updateWithSet">
+			    UPDATE users
+			    <set>
+			      <if test="name != null">name = #{name},</if>
+			      <if test="age != null">age = #{age},</if>
+			    </set>
+			    WHERE id = #{id}
+			  </update>
+			  <select id="findById" resultType="org.batis.entity.User">
+			    SELECT id AS "id", name AS "name", age AS "age" FROM users WHERE id = #{id}
 			  </select>
 			</mapper>
 			""".formatted(IfMapper.class.getName());
@@ -152,6 +165,56 @@ public class XMLDynamicIfTest {
 			condition.setAge(40);
 			assertTrue(mapper.findWithWhere(condition).isEmpty());
 		}
+	}
+
+	@Test
+	public void setUpdatesOnlySuppliedFieldsAndCommits() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			User parameter = user("Renamed", null);
+			parameter.setId(1L);
+			assertEquals(1, mapper.updateWithSet(parameter));
+			assertUser(mapper.findById(1L), "Renamed", 20);
+			parameter.setName(null);
+			parameter.setAge(35);
+			assertEquals(1, mapper.updateWithSet(parameter));
+			assertUser(mapper.findById(1L), "Renamed", 35);
+			parameter.setName("Both");
+			parameter.setAge(40);
+			assertEquals(1, mapper.updateWithSet(parameter));
+			assertUser(mapper.findById(1L), "Both", 40);
+			assertUser(mapper.findById(2L), "Bob", 25);
+			parameter.setId(999L);
+			assertEquals(0, mapper.updateWithSet(parameter));
+			session.commit();
+		}
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			assertUser(session.getMapper(IfMapper.class).findById(1L), "Both", 40);
+		}
+	}
+
+	@Test
+	public void emptySetFailsWithoutChangingRowsAndValidUpdateCanRollback() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			User parameter = user(null, null);
+			parameter.setId(1L);
+			RuntimeException error = assertThrows(RuntimeException.class, () -> mapper.updateWithSet(parameter));
+			assertTrue(error.getCause() instanceof IllegalArgumentException);
+			assertEquals("No fields to update.", error.getCause().getMessage());
+			assertUser(mapper.findById(1L), "Alice", 20);
+			parameter.setAge(99);
+			assertEquals(1, mapper.updateWithSet(parameter));
+			assertUser(mapper.findById(1L), "Alice", 99);
+			session.rollback();
+			assertUser(mapper.findById(1L), "Alice", 20);
+		}
+	}
+
+	private static void assertUser(User user, String name, int age) {
+		assertNotNull(user);
+		assertEquals(name, user.getName());
+		assertEquals(Integer.valueOf(age), user.getAge());
 	}
 
 	private SqlSource source(String method) {

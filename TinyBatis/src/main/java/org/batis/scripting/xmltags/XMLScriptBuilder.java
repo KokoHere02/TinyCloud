@@ -42,6 +42,10 @@ public class XMLScriptBuilder {
 						SqlNode contents = parseDynamicTags(element);
 						children.add(new WhereSqlNode(contents));
 					}
+					case "set" -> {
+						SqlNode contents = parseDynamicTags(element);
+						children.add(new SetSqlNode(contents));
+					}
 					default ->throw new IllegalArgumentException(
 						"Unsupported SQL tag: " + element.getName());
 				}

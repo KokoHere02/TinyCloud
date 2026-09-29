@@ -76,8 +76,8 @@ public class XMLMapperValidationTest {
 	public void testRejectsUnsupportedDynamicTagsInsteadOfFlatteningThem() {
 		assertInvalid(mapper("<select id='find' resultType='java.lang.Long'>SELECT 1 <unknown>WHERE id = #{id}</unknown></select>"),
 			"Unsupported SQL tag: unknown");
-		assertInvalid(mapper("<update id='change'>UPDATE users <set>name = #{name}</set></update>"),
-			"Unsupported SQL tag: set");
+		assertInvalid(mapper("<update id='change'>UPDATE users <unknown>name = #{name}</unknown></update>"),
+			"Unsupported SQL tag: unknown");
 	}
 
 	@Test

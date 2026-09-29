@@ -9,7 +9,6 @@ import org.batis.executor.statement.PreparedStatementHandler;
 import org.batis.executor.statement.StatementHandler;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.MappedStatement;
-import org.batis.mapping.SqlParser;
 import org.batis.session.Configuration;
 import org.batis.transaction.Transaction;
 
@@ -33,7 +32,7 @@ public class SimpleExecutor implements Executor {
 		if (closed) {
 			throw new IllegalStateException("Executor has been shut down.");
 		}
-		BoundSql boundSql = SqlParser.parse(mappedStatement.getSql(), parameter);
+		BoundSql boundSql = mappedStatement.getSqlSource().getBoundSql(parameter);
 		Connection conn = null;
 		try {
 			conn = transaction.getConnection();
@@ -56,9 +55,7 @@ public class SimpleExecutor implements Executor {
 			throw new IllegalStateException("Executor has been shut down.");
 		}
 
-		String sql = mappedStatement.getSql();
-
-		BoundSql boundSql = SqlParser.parse(sql, parameter);
+		BoundSql boundSql = mappedStatement.getSqlSource().getBoundSql(parameter);
 		Connection conn = null;
 		try {
 			conn = transaction.getConnection();

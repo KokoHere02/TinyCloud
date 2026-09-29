@@ -6,6 +6,7 @@ import java.sql.ResultSetMetaData;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.batis.scripting.PropertyAccessor;
 import org.batis.scripting.defaults.DefaultParameterHandler;
 
 /**
@@ -25,7 +26,7 @@ public class DefaultResultSetHandler implements ResultSetHandler {
 
 	private Object mapRow(ResultSet resultSet, Class<?> resultType)
 		throws Exception {
-		if (DefaultParameterHandler.SimpleTypes.isSimpleType(resultType)) {
+		if (PropertyAccessor.SimpleTypes.isSimpleType(resultType)) {
 			Class<?> targetType = resultType;
 			if (resultType == long.class) {
 				targetType = Long.class;

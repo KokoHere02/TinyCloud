@@ -30,6 +30,7 @@ public class XMLDynamicIfTest {
 		List<String> find(User condition);
 		List<String> nested(User condition);
 		List<String> all();
+		List<String> findWithWhere(User condition);
 	}
 
 	private Connection keeper;
@@ -65,6 +66,14 @@ public class XMLDynamicIfTest {
 			    ORDER BY id
 			  </select>
 			  <select id="all" resultType="java.lang.String">SELECT name FROM users ORDER BY id</select>
+			  <select id="findWithWhere" resultType="java.lang.String">
+			    SELECT name FROM users
+			    <where>
+			      <if test="name != null">AND name = #{name}</if>
+			      <if test="age != null">AND age >= #{age}</if>
+			    </where>
+			    ORDER BY id
+			  </select>
 			</mapper>
 			""".formatted(IfMapper.class.getName());
 		try (ByteArrayInputStream input = new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))) {
@@ -125,6 +134,23 @@ public class XMLDynamicIfTest {
 			assertEquals(List.of("Alice", "Bob", "Alice"), mapper.nested(user("Alice", null)));
 			assertEquals(List.of("Bob"), mapper.nested(user(null, 25)));
 			assertTrue(mapper.nested(user(null, 30)).isEmpty());
+		}
+	}
+
+	@Test
+	public void whereExecutesAllConditionCombinationsThroughMapper() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			User condition = user("Alice", 25);
+			assertEquals(List.of("Alice"), mapper.findWithWhere(condition));
+			condition.setName(null);
+			assertEquals(List.of("Bob", "Alice"), mapper.findWithWhere(condition));
+			condition.setAge(null);
+			assertEquals(List.of("Alice", "Bob", "Alice"), mapper.findWithWhere(condition));
+			condition.setName("Alice");
+			assertEquals(List.of("Alice", "Alice"), mapper.findWithWhere(condition));
+			condition.setAge(40);
+			assertTrue(mapper.findWithWhere(condition).isEmpty());
 		}
 	}
 

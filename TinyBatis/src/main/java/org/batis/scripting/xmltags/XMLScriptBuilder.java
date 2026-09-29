@@ -38,6 +38,10 @@ public class XMLScriptBuilder {
 						SimpleExpressionEvaluator evaluator = new SimpleExpressionEvaluator(test);
 						children.add(new IfSqlNode(evaluator, sqlNode));
 					}
+					case "where" -> {
+						SqlNode contents = parseDynamicTags(element);
+						children.add(new WhereSqlNode(contents));
+					}
 					default ->throw new IllegalArgumentException(
 						"Unsupported SQL tag: " + element.getName());
 				}

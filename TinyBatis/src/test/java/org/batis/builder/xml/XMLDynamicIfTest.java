@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.batis.builder.StaticSqlSource;
+import org.batis.annotations.Param;
 import org.batis.entity.User;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.ParameterMapping;
@@ -33,6 +34,8 @@ public class XMLDynamicIfTest {
 		List<String> findWithWhere(User condition);
 		int updateWithSet(User user);
 		User findById(Long id);
+		List<String> findByLiterals(@Param("name") String name, @Param("age") Integer age,
+			@Param("enabled") Boolean enabled);
 	}
 
 	private Connection keeper;
@@ -86,6 +89,19 @@ public class XMLDynamicIfTest {
 			  </update>
 			  <select id="findById" resultType="org.batis.entity.User">
 			    SELECT id AS "id", name AS "name", age AS "age" FROM users WHERE id = #{id}
+			  </select>
+			  <select id="findByLiterals" resultType="java.lang.String">
+			    SELECT name FROM users
+			    <where>
+			      <if test="name != null">
+			        <if test="name != ''">AND name = #{name}</if>
+			      </if>
+			      <if test="age >= 18">
+			        <if test="age &lt; 30">AND age >= #{age}</if>
+			      </if>
+			      <if test="enabled == false">AND 1 = 0</if>
+			    </where>
+			    ORDER BY id
 			  </select>
 			</mapper>
 			""".formatted(IfMapper.class.getName());
@@ -215,6 +231,18 @@ public class XMLDynamicIfTest {
 		assertNotNull(user);
 		assertEquals(name, user.getName());
 		assertEquals(Integer.valueOf(age), user.getAge());
+	}
+
+	@Test
+	public void literalComparisonsUseNamedMapperParametersInXml() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			assertEquals(List.of("Alice"), mapper.findByLiterals("Alice", 25, true));
+			assertEquals(List.of("Bob", "Alice"), mapper.findByLiterals("", 25, true));
+			assertEquals(List.of("Alice", "Bob", "Alice"), mapper.findByLiterals(null, null, true));
+			assertEquals(List.of("Alice", "Alice"), mapper.findByLiterals("Alice", 30, true));
+			assertTrue(mapper.findByLiterals(null, null, false).isEmpty());
+		}
 	}
 
 	private SqlSource source(String method) {

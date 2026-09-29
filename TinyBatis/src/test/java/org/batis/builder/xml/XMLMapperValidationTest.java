@@ -13,6 +13,10 @@ import static org.junit.Assert.*;
 
 public class XMLMapperValidationTest {
 
+	public interface XmlOnlyMapper {
+		Long find();
+	}
+
 	public interface AnnotatedMapper {
 		@Select("SELECT 1")
 		Integer find();
@@ -21,10 +25,13 @@ public class XMLMapperValidationTest {
 	@Test
 	public void testTrimsNamespaceIdAndResultType() throws Exception {
 		Configuration configuration = new Configuration();
-		parse(configuration, "<mapper namespace=' example.Mapper '><select id=' find ' resultType=' java.lang.Long '>SELECT 1</select></mapper>");
-		MappedStatement statement = configuration.getMappedStatement("example.Mapper.find");
+		String namespace = XmlOnlyMapper.class.getName();
+		parse(configuration, "<mapper namespace=' " + namespace
+			+ " '><select id=' find ' resultType=' java.lang.Long '>SELECT 1</select></mapper>");
+		MappedStatement statement = configuration.getMappedStatement(namespace + ".find");
 		assertNotNull(statement);
 		assertEquals(Long.class, statement.getResultType());
+		assertTrue(configuration.hasMapper(XmlOnlyMapper.class));
 	}
 
 	@Test

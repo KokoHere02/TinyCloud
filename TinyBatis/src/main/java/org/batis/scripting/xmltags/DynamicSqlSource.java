@@ -21,7 +21,13 @@ public class DynamicSqlSource implements SqlSource {
 	public BoundSql getBoundSql(Object parameterObject) {
 		DynamicContext context = new DynamicContext(parameterObject);
 		rootSqlNode.apply(context);
-		return SqlParser.parse(context.getSql(), parameterObject);
+		BoundSql boundSql = SqlParser.parse(context.getSql(), parameterObject);
+		return new BoundSql(
+			boundSql.getSql(),
+			boundSql.getParameterMappings(),
+			parameterObject,
+			context.getAdditionalParameters()
+		);
 	}
 
 }

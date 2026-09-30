@@ -6,6 +6,8 @@ import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -20,23 +22,19 @@ import org.batis.scripting.PropertyAccessor;
  */
 public class DefaultParameterHandler implements ParameterHandler {
 
-	private final BoundSql boundSql;
 
-	public DefaultParameterHandler(BoundSql boundSql) {
-		this.boundSql = boundSql;
+	private final List<Object> values;
+
+	public DefaultParameterHandler(List<Object> values) {
+		this.values = Collections.unmodifiableList(new ArrayList<>(values));
 	}
 
 	@Override
 	public void setParameters(PreparedStatement statement) throws SQLException {
-
-		List<ParameterMapping> mappings = boundSql.getParameterMappings();
-		Object parameterObject = boundSql.getParameterObject();
-
-		for (int i = 0; i < mappings.size(); i++) {
-			String property = mappings.get(i).getProperty();
-			Object value = PropertyAccessor.readProperty(parameterObject, property);
-			statement.setObject(i + 1, value);
+		for (int i = 0; i < values.size(); i++) {
+			statement.setObject(i + 1, values.get(i));
 		}
+
 	}
 
 

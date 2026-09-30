@@ -24,9 +24,9 @@ public class PreparedStatementHandler implements StatementHandler {
 	protected final MappedStatement mappedStatement;
 	protected final ResultSetHandler resultSetHandler;
 
-	public PreparedStatementHandler(MappedStatement mappedStatement, BoundSql boundSql) {
+	public PreparedStatementHandler(MappedStatement mappedStatement, BoundSql boundSql, List<Object> values) {
 		this.boundSql = boundSql;
-		this.parameterHandler = new DefaultParameterHandler(boundSql);
+		this.parameterHandler = new DefaultParameterHandler(values);
 		this.mappedStatement = mappedStatement;
 		this.resultSetHandler = new DefaultResultSetHandler();
 	}

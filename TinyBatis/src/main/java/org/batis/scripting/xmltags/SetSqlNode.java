@@ -14,8 +14,7 @@ public class SetSqlNode implements SqlNode{
 
 	@Override
 	public void apply(DynamicContext context) {
-		DynamicContext inner =
-			new DynamicContext(context.getParameter());
+		DynamicContext inner = context.newChild();
 		contents.apply(inner);
 		String sql = inner.getSql();
 		if (sql.isBlank()) {

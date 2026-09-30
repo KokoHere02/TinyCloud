@@ -138,6 +138,11 @@ public class DefaultSqlSession implements SqlSession {
 		return update(statement, parameter);
 	}
 
+	@Override
+	public void clearLocalCache() {
+		executor.clearLocalCache();
+	}
+
 	private MappedStatement getValidatedStatement(
 		String statementId,
 		SqlCommandType... allowedTypes

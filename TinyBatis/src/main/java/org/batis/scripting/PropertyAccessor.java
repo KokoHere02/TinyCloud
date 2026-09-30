@@ -12,7 +12,6 @@ import java.util.Map;
  */
 public final class PropertyAccessor {
 
-
 	public static Object readProperty(Object parameterObject, String property) {
 		if ( parameterObject == null ) return null;
 

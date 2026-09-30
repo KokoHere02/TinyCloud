@@ -29,4 +29,6 @@ public interface Executor {
 		Object parameter
 	);
 
+	void clearLocalCache();
+
 }

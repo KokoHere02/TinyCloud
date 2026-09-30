@@ -3,12 +3,19 @@ package org.batis.executor;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import org.batis.cache.CacheKey;
+import org.batis.executor.parameter.ParameterValueResolver;
 import org.batis.executor.statement.PreparedStatementHandler;
 import org.batis.executor.statement.StatementHandler;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.ParameterMapping;
+import org.batis.scripting.PropertyAccessor;
 import org.batis.session.Configuration;
 import org.batis.transaction.Transaction;
 
@@ -21,6 +28,7 @@ public class SimpleExecutor implements Executor {
 	private Transaction transaction;
 	private final Configuration configuration;
 	private boolean closed;
+	private final Map<CacheKey, List<?>> localCache = new HashMap<>();
 
 	public SimpleExecutor(Configuration configuration, Transaction transaction) {
 		this.configuration = configuration;
@@ -33,13 +41,16 @@ public class SimpleExecutor implements Executor {
 			throw new IllegalStateException("Executor has been shut down.");
 		}
 		BoundSql boundSql = mappedStatement.getSqlSource().getBoundSql(parameter);
+		List<Object> values = ParameterValueResolver.resolve(boundSql);
 		Connection conn = null;
 		try {
 			conn = transaction.getConnection();
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql);
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values);
+
+		clearLocalCache();
 
 		try (PreparedStatement prepare = handler.prepare(conn)){
 			handler.parameterize(prepare);
@@ -56,18 +67,30 @@ public class SimpleExecutor implements Executor {
 		}
 
 		BoundSql boundSql = mappedStatement.getSqlSource().getBoundSql(parameter);
+		List<Object> values = ParameterValueResolver.resolve(boundSql);
+		CacheKey key = new CacheKey(
+			mappedStatement.getId(),
+			boundSql.getSql(),
+			values
+		);
+		if (localCache.containsKey(key)) {
+			return (List<T>) localCache.get(key);
+		}
+
 		Connection conn = null;
 		try {
 			conn = transaction.getConnection();
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql);
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values);
 		try (
 			PreparedStatement preparedStatement = handler.prepare(conn);
 			) {
 			handler.parameterize(preparedStatement);
-			return handler.query(preparedStatement);
+			List<T> result = handler.query(preparedStatement);
+			localCache.put(key, result);
+			return result;
 		} catch (Exception  e) {
 			throw new RuntimeException("Failed to execute query or map results.", e);
 		}
@@ -89,6 +112,7 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException("Failed to close the transaction connection.", e);
 		} finally {
+			clearLocalCache();
 			closed = true;
 		}
 	}
@@ -98,6 +122,7 @@ public class SimpleExecutor implements Executor {
 		if (closed) {
 			throw new RuntimeException("Cannot commit, transaction is already closed");
 		}
+		clearLocalCache();
 		if (required) {
 			transaction.commit();
 		}
@@ -110,9 +135,16 @@ public class SimpleExecutor implements Executor {
 
 	@Override
 	public void rollback(boolean required) throws SQLException {
-		if (!closed && required) {
-			transaction.rollback();
+		if (!closed) {
+			clearLocalCache();
+			if (required) {
+				transaction.rollback();
+			}
 		}
+	}
+	@Override
+	public void clearLocalCache() {
+		localCache.clear();
 	}
 
 }

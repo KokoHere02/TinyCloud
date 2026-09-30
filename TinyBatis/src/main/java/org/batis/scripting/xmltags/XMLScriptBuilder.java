@@ -46,6 +46,19 @@ public class XMLScriptBuilder {
 						SqlNode contents = parseDynamicTags(element);
 						children.add(new SetSqlNode(contents));
 					}
+					case "foreach" -> {
+						if (!element.elements().isEmpty()) {
+							throw new IllegalArgumentException("Nested tags inside foreach are not supported yet");
+						}
+						children.add(new ForEachSqlNode(
+							element.attributeValue("collection"),
+							element.attributeValue("item"),
+							element.attributeValue("open", ""),
+							element.attributeValue("separator", ""),
+							element.attributeValue("close",""),
+							element.getStringValue()
+						));
+					}
 					default ->throw new IllegalArgumentException(
 						"Unsupported SQL tag: " + element.getName());
 				}

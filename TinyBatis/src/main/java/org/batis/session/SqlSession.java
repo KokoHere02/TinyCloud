@@ -36,4 +36,6 @@ public interface SqlSession extends AutoCloseable {
 
 	int delete(String statement, Object parameter);
 
+	void clearLocalCache();
+
 }

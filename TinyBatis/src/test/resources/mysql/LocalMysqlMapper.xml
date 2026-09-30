@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="org.batis.integration.LocalMysqlIT$LocalMapper">
+    <insert id="insert">
+        INSERT INTO tinybatis_integration_user (id, name, age)
+        VALUES (#{id}, #{name}, #{age})
+    </insert>
+    <select id="find" resultType="org.batis.entity.User">
+        SELECT id, name, age FROM tinybatis_integration_user WHERE id = #{id}
+    </select>
+    <select id="search" resultType="org.batis.entity.User">
+        SELECT id, name, age FROM tinybatis_integration_user
+        <where>
+            AND id IN
+            <foreach collection="ids" item="item" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+            <if test="name != null and name != ''">AND name = #{name}</if>
+            <if test="age != null and age >= 18 or forceAge == true">AND age >= #{age}</if>
+        </where>
+        ORDER BY id
+    </select>
+    <update id="update">
+        UPDATE tinybatis_integration_user
+        <set>
+            <if test="name != null and name != ''">name = #{name},</if>
+            <if test="age != null">age = #{age},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+    <delete id="delete">
+        DELETE FROM tinybatis_integration_user WHERE id IN
+        <foreach collection="ids" item="item" open="(" separator="," close=")">#{item}</foreach>
+    </delete>
+</mapper>

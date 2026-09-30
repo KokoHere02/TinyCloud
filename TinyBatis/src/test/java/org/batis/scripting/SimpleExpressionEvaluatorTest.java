@@ -102,10 +102,151 @@ public class SimpleExpressionEvaluatorTest {
 	@Test
 	public void malformedAndUnsupportedExpressionsAreRejectedExplicitly() {
 		for (String expression : new String[]{"age = 18", "age", "age >=", "age == other",
-			"age == 'unclosed", "age == 1e2", "age >= 18 and age < 30"}) {
+			"age == 1e2"}) {
 			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> evaluate(expression, Map.of("age", 18)));
 			assertTrue(error.getMessage(), error.getMessage().startsWith("Unsupported"));
+		}
+	}
+
+	@Test
+	public void andRequiresEveryConditionToMatch() {
+		String range = "age >= 18 and age < 30";
+		assertTrue(evaluate(range, Map.of("age", 18)));
+		assertTrue(evaluate(range, Map.of("age", 29)));
+		assertFalse(evaluate(range, Map.of("age", 17)));
+		assertFalse(evaluate(range, Map.of("age", 30)));
+		assertTrue(evaluate("age >= 18 and age < 30 and enabled == true",
+			Map.of("age", 20, "enabled", true)));
+		assertFalse(evaluate("age >= 18 and age < 30 and enabled == true",
+			Map.of("age", 20, "enabled", false)));
+	}
+
+	@Test
+	public void andSupportsNullAndEmptyStringGuards() {
+		SimpleExpressionEvaluator evaluator = new SimpleExpressionEvaluator("name != null and name != ''");
+		assertFalse(evaluator.evaluate(Collections.singletonMap("name", null)));
+		assertFalse(evaluator.evaluate(Map.of("name", "")));
+		assertTrue(evaluator.evaluate(Map.of("name", "Alice")));
+		User user = new User();
+		assertFalse(evaluator.evaluate(user));
+		user.setName("Bob");
+		assertTrue(evaluator.evaluate(user));
+	}
+
+	@Test
+	public void falseConditionShortCircuitsMissingProperties() {
+		Map<String, Object> parameter = Map.of("age", 20);
+		// missing 不存在；如果右侧仍被求值，这里会抛异常。
+		assertFalse(evaluate("age < 18 and missing == null", parameter));
+		assertFalse(evaluate("age >= 18 and age < 20 and missing == null", parameter));
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> evaluate("age >= 18 and missing == null", parameter));
+		assertEquals("Missing query parameter:missing", error.getMessage());
+	}
+
+	@Test
+	public void andInsideStringsOrPropertyNamesIsNotSplit() {
+		assertTrue(evaluate("name == 'Tom and Jerry'", Map.of("name", "Tom and Jerry")));
+		assertTrue(evaluate("name == 'Tom and Jerry' and age >= 18",
+			Map.of("name", "Tom and Jerry", "age", 20)));
+		assertTrue(evaluate("brand == 'and' and android == true",
+			Map.of("brand", "and", "android", true)));
+		assertTrue(evaluate("name == ' and ' and age == 20",
+			Map.of("name", " and ", "age", 20)));
+	}
+
+	@Test
+	public void andAcceptsTabsNewlinesAndRepeatedWhitespace() {
+		assertTrue(evaluate("  age>=18\tand\n age<30   and\t enabled==true  ",
+			Map.of("age", 20, "enabled", true)));
+	}
+
+	@Test
+	public void missingConditionsAroundAndAreRejected() {
+		for (String expression : new String[]{"and age == 18", "age == 18 and",
+			"age == 18 and and age < 30"}) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> evaluate(expression, Map.of("age", 18)));
+			assertEquals("Missing condition around 'and'", error.getMessage());
+		}
+	}
+
+	@Test
+	public void unclosedStringsHaveExplicitParseErrors() {
+		for (String expression : new String[]{"age == 'unclosed", "name == 'Tom and Jerry"}) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> evaluate(expression, Map.of("age", 18, "name", "Tom")));
+			assertEquals("Unclosed string: " + expression, error.getMessage());
+		}
+	}
+
+	@Test
+	public void orMatchesAnyConditionIncludingLaterGroups() {
+		String expression = "age < 18 or enabled == true";
+		assertTrue(evaluate(expression, Map.of("age", 17, "enabled", false)));
+		assertTrue(evaluate(expression, Map.of("age", 20, "enabled", true)));
+		assertTrue(evaluate(expression, Map.of("age", 17, "enabled", true)));
+		assertFalse(evaluate(expression, Map.of("age", 20, "enabled", false)));
+		assertTrue(evaluate("age == 18 or age == 20 or age == 30", Map.of("age", 30)));
+		assertFalse(evaluate("age == 18 or age == 20 or age == 30", Map.of("age", 40)));
+	}
+
+	@Test
+	public void andHasHigherPrecedenceThanOr() {
+		// true or (false and false) 必须为 true，不能从左到右计算成 false。
+		assertTrue(evaluate("age == 20 or age == 30 and enabled == true",
+			Map.of("age", 20, "enabled", false)));
+		String expression = "age >= 18 and age < 30 or enabled == true";
+		assertTrue(evaluate(expression, Map.of("age", 20, "enabled", false)));
+		assertTrue(evaluate(expression, Map.of("age", 10, "enabled", true)));
+		assertFalse(evaluate(expression, Map.of("age", 30, "enabled", false)));
+	}
+
+	@Test
+	public void trueOrGroupShortCircuitsMissingProperties() {
+		Map<String, Object> parameter = Map.of("age", 20);
+		assertTrue(evaluate("age == 20 or missing == null", parameter));
+		assertTrue(evaluate("age >= 18 and age < 30 or missing == null", parameter));
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> evaluate("age < 18 or missing == null", parameter));
+		assertEquals("Missing query parameter:missing", error.getMessage());
+		// and 组失败只跳过本组后续条件，仍需继续计算下一个 or 组。
+		assertTrue(evaluate("age < 18 and missing == null or age == 20", parameter));
+	}
+
+	@Test
+	public void orInsideQuotedStringsAndPropertyNamesIsPreserved() {
+		assertTrue(evaluate("name == 'Tom or Jerry'", Map.of("name", "Tom or Jerry")));
+		assertTrue(evaluate("name == 'Tom or Jerry' or age == 20",
+			Map.of("name", "Other", "age", 20)));
+		assertTrue(evaluate("order == 'or' or color == 'orange'",
+			Map.of("order", "other", "color", "orange")));
+		assertTrue(evaluate("name == 'Tom and Jerry or Bob' and age == 20 or age == 30",
+			Map.of("name", "Tom and Jerry or Bob", "age", 20)));
+	}
+
+	@Test
+	public void orAcceptsWhitespaceAndReusesCurrentPojoValues() {
+		SimpleExpressionEvaluator evaluator = new SimpleExpressionEvaluator(
+			" age<18\tor\nage>=30  or\t name=='Alice' ");
+		User user = new User();
+		user.setAge(20);
+		user.setName("Alice");
+		assertTrue(evaluator.evaluate(user));
+		user.setName("Bob");
+		assertFalse(evaluator.evaluate(user));
+		user.setAge(30);
+		assertTrue(evaluator.evaluate(user));
+	}
+
+	@Test
+	public void missingConditionsAroundOrAreRejected() {
+		for (String expression : new String[]{"or age == 18", "age == 18 or",
+			"age == 18 or or age < 30"}) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> evaluate(expression, Map.of("age", 18)));
+			assertEquals("Missing condition around 'or'", error.getMessage());
 		}
 	}
 

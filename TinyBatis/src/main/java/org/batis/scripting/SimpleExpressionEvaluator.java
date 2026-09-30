@@ -1,6 +1,8 @@
 package org.batis.scripting;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +27,75 @@ public class SimpleExpressionEvaluator {
 			return false;
 		}
 
+		for (String group : splitByKeyword(expression, "or")) {
+			if (evaluateAnd(group, parameterObject)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean evaluateAnd(String expression, Object parameterObject) {
+		for (String condition : splitByKeyword(expression, "and")) {
+			if (!ecaluateComparison(parameterObject, condition)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private List<String> splitByKeyword(String expression, String keyword) {
+		List<String> conditions = new ArrayList<>();
+
+		boolean inString = false;
+		int start = 0;
+
+		for (int i = 0; i < expression.length(); i++) {
+			char current = expression.charAt(i);
+
+			if (current == '\'') {
+				inString = !inString;
+				continue;
+			}
+
+			if (inString) {
+				continue;
+			}
+			int end = i + keyword.length();
+
+			boolean isAnd =
+				expression.startsWith(keyword, i)
+					&& (i == 0
+					|| Character.isWhitespace(expression.charAt(i - 1)))
+					&& (end == expression.length()
+					|| Character.isWhitespace(expression.charAt(end)));
+
+			if (isAnd) {
+				addCondition(conditions, expression.substring(start, i), keyword);
+
+				i += 2;
+				start = end;
+				i = end - 1;
+			}
+		}
+
+		if (inString) {
+			throw new IllegalArgumentException("Unclosed string: " + expression);
+		}
+
+		addCondition(conditions, expression.substring(start), keyword);
+		return conditions;
+	}
+
+	private void addCondition(List<String> conditions, String text, String keyword) {
+		String condition = text.trim();
+		if (condition.isEmpty()) {
+			throw new IllegalArgumentException("Missing condition around '"+  keyword +"'");
+		}
+		conditions.add(condition);
+	}
+
+	private boolean ecaluateComparison(Object parameterObject, String expression) {
 		Matcher matcher = COMPARISON.matcher(expression);
 		if (!matcher.matches()) {
 			throw new IllegalArgumentException(

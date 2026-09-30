@@ -112,22 +112,25 @@ public class ExecutorResourceLifecycleTest {
 	}
 
 	@Test
-	public void updateBindingFailureClosesStatementBeforeAnyExecution() throws Exception {
+	public void updateParameterFailureDoesNotCreateStatement() throws Exception {
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 			() -> executor.update(update(), Map.of("id", 1L)));
 		assertTrue(error.getMessage().contains("age"));
-		assertStatementClosed();
+		assertNull(lastStatement);
+		assertTrue(closeEvents.isEmpty());
+		assertFalse(connection.isClosed());
 		assertEquals(20, readAge());
 	}
 
 	@Test
-	public void queryBindingFailureClosesStatementWithoutOpeningResultSet() throws Exception {
-		RuntimeException error = assertThrows(RuntimeException.class,
+	public void queryParameterFailureDoesNotCreateJdbcResources() throws Exception {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 			() -> executor.query(select(Integer.class), Map.of()));
-		assertTrue(error.getCause() instanceof IllegalArgumentException);
-		assertTrue(error.getCause().getMessage().contains("id"));
+		assertTrue(error.getMessage().contains("id"));
 		assertNull(lastResultSet);
-		assertStatementClosed();
+		assertNull(lastStatement);
+		assertTrue(closeEvents.isEmpty());
+		assertFalse(connection.isClosed());
 	}
 
 	private MappedStatement select(Class<?> resultType) {

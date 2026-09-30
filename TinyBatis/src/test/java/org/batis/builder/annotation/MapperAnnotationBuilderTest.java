@@ -100,6 +100,7 @@ public class MapperAnnotationBuilderTest {
 		try (Statement statement = connection.createStatement()) {
 			assertEquals(2, statement.executeUpdate("DELETE FROM users"));
 		}
+		sqlSession.clearLocalCache();
 		assertTrue(mapper.findAll().isEmpty());
 	}
 

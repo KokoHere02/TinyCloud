@@ -34,6 +34,8 @@ public class XMLDynamicIfTest {
 		List<String> findWithWhere(User condition);
 		int updateWithSet(User user);
 		User findById(Long id);
+		List<Long> findIds(@Param("ids") List<Long> ids, @Param("age") Integer age);
+		List<Long> combineIds(@Param("ids") List<Long> ids, @Param("others") List<Long> others);
 		List<String> findByLiterals(@Param("name") String name, @Param("age") Integer age,
 			@Param("enabled") Boolean enabled);
 	}
@@ -100,6 +102,22 @@ public class XMLDynamicIfTest {
 			        <if test="age &lt; 30">AND age >= #{age}</if>
 			      </if>
 			      <if test="enabled == false">AND 1 = 0</if>
+			    </where>
+			    ORDER BY id
+			  </select>
+			  <select id="findIds" resultType="java.lang.Long">
+			    SELECT id FROM users
+			    <where>
+			      AND id IN <foreach collection="ids" item="item" open="(" separator="," close=")">#{item}</foreach>
+			      <if test="age != null">AND age >= #{age}</if>
+			    </where>
+			    ORDER BY id
+			  </select>
+			  <select id="combineIds" resultType="java.lang.Long">
+			    SELECT id FROM users
+			    <where>
+			      AND id IN <foreach collection="ids" item="item" open="(" separator="," close=")">#{item}</foreach>
+			      OR id IN <foreach collection="others" item="item" open="(" separator="," close=")">#{item}</foreach>
 			    </where>
 			    ORDER BY id
 			  </select>
@@ -242,6 +260,31 @@ public class XMLDynamicIfTest {
 			assertEquals(List.of("Alice", "Bob", "Alice"), mapper.findByLiterals(null, null, true));
 			assertEquals(List.of("Alice", "Alice"), mapper.findByLiterals("Alice", 30, true));
 			assertTrue(mapper.findByLiterals(null, null, false).isEmpty());
+		}
+	}
+
+	@Test
+	public void foreachBindsDistinctValuesNullsAndOrdinaryParametersThroughJdbc() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			assertEquals(List.of(1L, 3L), mapper.findIds(List.of(1L, 3L), null));
+			assertEquals(List.of(3L), mapper.findIds(List.of(1L, 3L), 25));
+			assertEquals(List.of(2L), mapper.findIds(List.of(2L), null));
+			assertEquals(List.of(1L, 3L), mapper.findIds(java.util.Arrays.asList(1L, null, 3L), null));
+			assertTrue(mapper.findIds(List.of(999L), null).isEmpty());
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> mapper.findIds(List.of(), null));
+			assertEquals("foreach collection must not be empty: ids", error.getMessage());
+			assertEquals(List.of(1L), mapper.findIds(List.of(1L), null));
+		}
+	}
+
+	@Test
+	public void siblingForeachLoopsDoNotOverwriteEachOthersJdbcValues() {
+		try (SqlSession session = new DefaultSqlSessionFactory(configuration).openSession()) {
+			IfMapper mapper = session.getMapper(IfMapper.class);
+			assertEquals(List.of(1L, 2L, 3L), mapper.combineIds(List.of(1L, 2L), List.of(3L)));
+			assertEquals(List.of(2L, 3L), mapper.combineIds(List.of(3L), List.of(2L)));
 		}
 	}
 

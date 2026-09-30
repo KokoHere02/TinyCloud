@@ -146,7 +146,7 @@ public class MapperProxyTest {
 	}
 
 	@Test
-	public void testRepeatedMapperCallReadsUpdatedData() throws Exception {
+	public void testRepeatedMapperCallRefreshesAfterClearingLocalCache() throws Exception {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
 		User before = mapper.selectOne(condition(1L, null, null));
 		assertUser(before, 1L, "Alice", 20);
@@ -156,6 +156,8 @@ public class MapperProxyTest {
 			assertEquals(1, statement.executeUpdate("UPDATE users SET age = 21 WHERE id = 1"));
 		}
 
+		assertSame(before, mapper.selectOne(condition(1L, null, null)));
+		sqlSession.clearLocalCache();
 		User after = mapper.selectOne(condition(1L, null, null));
 		assertUser(after, 1L, "Alice", 21);
 		assertNotSame(before, after);
@@ -188,6 +190,7 @@ public class MapperProxyTest {
 		try (Statement statement = connection.createStatement()) {
 			assertEquals(2, statement.executeUpdate("DELETE FROM users"));
 		}
+		sqlSession.clearLocalCache();
 		assertTrue(mapper.findAll().isEmpty());
 	}
 
@@ -231,10 +234,9 @@ public class MapperProxyTest {
 	public void testMissingBeanPropertyReportsItsName() {
 		TestUserMapper mapper = sqlSession.getMapper(TestUserMapper.class);
 		// User 有 age，但没有 minAge，应该给出属性错误，而不是静默绑定 null。
-		RuntimeException error = assertThrows(RuntimeException.class,
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 			() -> mapper.findByMissingProperty(condition(null, null, 20)));
-		assertTrue(error.getCause() instanceof IllegalArgumentException);
-		assertTrue(error.getCause().getMessage().contains("minAge"));
+		assertTrue(error.getMessage().contains("minAge"));
 		assertUser(mapper.findFirst(), 1L, "Alice", 20);
 	}
 

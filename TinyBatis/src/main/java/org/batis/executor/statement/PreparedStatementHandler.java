@@ -52,7 +52,7 @@ public class PreparedStatementHandler implements StatementHandler {
 		try (ResultSet resultSet = statement.executeQuery()) {
 			return resultSetHandler.handleResultSets(
 				resultSet,
-				(Class<T>) mappedStatement.getResultType()
+				mappedStatement
 			);
 		}
 	}

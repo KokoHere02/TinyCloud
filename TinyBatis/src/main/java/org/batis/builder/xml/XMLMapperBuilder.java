@@ -1,8 +1,12 @@
 package org.batis.builder.xml;
 
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.ResultMap;
+import org.batis.mapping.ResultMapping;
 import org.batis.mapping.SqlCommandType;
 import org.batis.mapping.SqlSource;
 import org.batis.scripting.xmltags.XMLScriptBuilder;
@@ -57,9 +61,53 @@ public class XMLMapperBuilder {
 		}
 		namespace = namespace.trim();
 
+		parseResultMaps(mapper, namespace);
+		parseStatements(mapper, namespace);
+		loadMapperByNamespace(namespace);
+	}
+
+	private void parseResultMaps(Element mapper, String namespace) {
+		for (Element element : mapper.elements("resultMap")) {
+			String typeName = element.getName();
+			String id = element.attributeValue(ID);
+			if (id == null || id.isBlank() || typeName == null || typeName.isBlank()) {
+				throw new IllegalArgumentException(
+					"resultMap requires id and type");
+			}
+			Class<?> type = formClass(typeName);
+			List<ResultMapping> mappings = new ArrayList<>();
+			for (Element child : element.elements()) {
+				if (!"id".equals(child.getName())
+					&& !"result".equals(child.getName())) {
+					throw new IllegalArgumentException(
+						"Unsupported resultMap element: " + child.getName());
+				}
+				String column = child.attributeValue("column");
+				String property = child.attributeValue("property");
+				if (column == null || column.isBlank()
+					|| property == null || property.isBlank()) {
+					throw new IllegalArgumentException(
+						"Result mapping requires column and property");
+				}
+				mappings.add(new ResultMapping(
+					column.trim(), property.trim()));
+			}
+			ResultMap resultMap = new ResultMap(
+				namespace + "." + id.trim(),
+				type,
+				mappings
+			);
+			configuration.addResultMap(resultMap);
+		}
+	}
+
+	private void parseStatements(Element mapper, String namespace) {
 		for (Element element : mapper.elements()) {
 			String name = element.getName();
 			String id = element.attributeValue(ID);
+			if ("resultMap".equals(name)) {
+				continue; // 第一遍已经处理了
+			}
 			if (name == null || name.trim().isEmpty()) {
 				throw new NullPointerException("The elementName of mapper value can not be empty or null");
 			}
@@ -81,7 +129,6 @@ public class XMLMapperBuilder {
 					"Unsupported mapper element: " + element.getName());
 			};
 		}
-		loadMapperByNamespace(namespace);
 	}
 
 	private void loadMapperByNamespace(String namespace) {

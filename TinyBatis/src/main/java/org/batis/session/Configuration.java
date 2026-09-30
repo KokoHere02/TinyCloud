@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 
 import org.batis.binding.MapperRegistry;
 import org.batis.mapping.MappedStatement;
+import org.batis.mapping.ResultMap;
 
 /**
  * @author hch
@@ -17,6 +18,7 @@ public class Configuration {
 
 	private DataSource dataSource;
 	protected final MapperRegistry mapperRegistry = new MapperRegistry(this);
+	private final Map<String, ResultMap> resultMaps = new HashMap<>();
 
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
@@ -37,6 +39,20 @@ public class Configuration {
 				"Duplicate mapped statement ID: " + id);
 		}
 		mappedStatements.put(id, mappedStatement);
+	}
+
+	public void addResultMap(ResultMap resultMap) {
+		if (resultMaps.putIfAbsent(resultMap.id(), resultMap) != null) {
+			throw new IllegalArgumentException(
+				"Duplicate resultMap: " + resultMap.id());
+		}
+	}
+	public ResultMap getResultMap(String id) {
+		ResultMap resultMap = resultMaps.get(id);
+		if (resultMap == null) {
+			throw new IllegalArgumentException("ResultMap not found: " + id);
+		}
+		return resultMap;
 	}
 
 	public boolean hasMapper(Class<?> type) {

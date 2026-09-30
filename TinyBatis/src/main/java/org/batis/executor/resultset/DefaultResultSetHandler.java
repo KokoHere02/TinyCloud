@@ -6,8 +6,10 @@ import java.sql.ResultSetMetaData;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.batis.mapping.MappedStatement;
+import org.batis.mapping.ResultMap;
+import org.batis.mapping.ResultMapping;
 import org.batis.scripting.PropertyAccessor;
-import org.batis.scripting.defaults.DefaultParameterHandler;
 
 /**
  * @author hch
@@ -16,12 +18,50 @@ import org.batis.scripting.defaults.DefaultParameterHandler;
 public class DefaultResultSetHandler implements ResultSetHandler {
 
 	@Override
-	public <T> List<T> handleResultSets(ResultSet resultSet, Class<?> resultType) throws Exception {
+	public <T> List<T> handleResultSets(ResultSet resultSet, MappedStatement mappedStatement) throws Exception {
 		List<T> queryResult = new ArrayList<>();
+		ResultMap resultMap = mappedStatement.getResultMap();
 		while (resultSet.next()) {
-			queryResult.add((T) mapRow(resultSet, resultType));
+			if (resultMap != null) {
+				mapRowWithResultMap(resultSet, resultMap);
+			} else {
+				queryResult.add((T) mapRow(resultSet, mappedStatement.getResultType()));
+			}
 		}
 		return queryResult;
+	}
+
+	private Object mapRowWithResultMap(
+		ResultSet resultSet,
+		ResultMap resultMap
+	) throws Exception {
+		Object bean = resultMap.type().getDeclaredConstructor().newInstance();
+
+		for (ResultMapping mapping : resultMap.mappings()) {
+			Field field = resultMap.type().getDeclaredField(mapping.property());
+			Class<?> typeClass = boxedType(field.getType());
+			Object value = resultSet.getObject(mapping.column(), typeClass);
+			field.setAccessible(true);
+			field.set(bean, value);
+		}
+		return bean;
+	}
+
+	private Class<?> boxedType(Class<?> fieldType) {
+		if (fieldType == null) {
+			throw new IllegalArgumentException(
+				"fieldType cannot be empty");
+		}
+		if (fieldType == long.class ) {
+			return Long.class;
+		} else if (fieldType == int.class) {
+			return Integer.class;
+		} else if (fieldType == boolean.class) {
+			return Boolean.class;
+		} else {
+			return fieldType;
+		}
+
 	}
 
 	private Object mapRow(ResultSet resultSet, Class<?> resultType)

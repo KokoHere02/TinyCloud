@@ -108,6 +108,7 @@ public class XMLMapperBuilder {
 			if ("resultMap".equals(name)) {
 				continue; // 第一遍已经处理了
 			}
+
 			if (name == null || name.trim().isEmpty()) {
 				throw new NullPointerException("The elementName of mapper value can not be empty or null");
 			}
@@ -164,6 +165,8 @@ public class XMLMapperBuilder {
 		String statementId =  namespace + "." + id;
 
 		Class<?> resultType = null;
+		String keyProperty = null;
+		boolean generatedKeys = false;
 		if (commandType == SqlCommandType.SELECT) {
 			String typeName = element.attributeValue(RESULT_TYPE);
 			if (typeName == null || typeName.isBlank()) {
@@ -171,14 +174,22 @@ public class XMLMapperBuilder {
 					"Missing resultType: " + statementId);
 			}
 			resultType = formClass(typeName.trim());
+		} else if (commandType == SqlCommandType.INSERT) {
+			keyProperty = element.attributeValue("keyProperty");
+			generatedKeys = Boolean.parseBoolean(
+				element.attributeValue("useGeneratedKeys")
+			);;
 		}
 		SqlSource sqlSource = new XMLScriptBuilder().parseScriptNode(element);
-		return new MappedStatement(
+		MappedStatement statement = new MappedStatement(
 			statementId,
 			sqlSource,
 			resultType,
 			commandType
 		);
+		statement.setKeyProperty(keyProperty);
+		statement.setUseGeneratedKeys(generatedKeys);
+		return statement;
 	}
 
 	private Class<?> formClass(String clazz) {

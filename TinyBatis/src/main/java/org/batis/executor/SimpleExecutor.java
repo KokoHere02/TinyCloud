@@ -48,14 +48,14 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry());
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry(), parameter);
 
 		clearLocalCache();
 
 		try (PreparedStatement prepare = handler.prepare(conn)){
 			handler.parameterize(prepare);
 			return handler.update(prepare);
-		} catch (SQLException e) {
+		} catch (Exception e) {
 			throw new RuntimeException("Failed to execute update."  + mappedStatement.getId(), e);
 		}
 	}
@@ -83,7 +83,7 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry());
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry(), parameter);
 		try (
 			PreparedStatement preparedStatement = handler.prepare(conn);
 			) {

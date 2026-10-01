@@ -12,6 +12,8 @@ public class MappedStatement {
 	private Class<?> resultType;
 	private SqlSource sqlSource;
 	private ResultMap resultMap;
+	private Boolean useGeneratedKeys;
+	private String keyProperty;
 	private SqlCommandType sqlCommandType = SqlCommandType.UNKNOWN;
 
 	public MappedStatement() {
@@ -33,6 +35,22 @@ public class MappedStatement {
 	public MappedStatement(String id, String sql, Class<?> resultType, SqlCommandType sqlCommandType) {
 		this(id, sql, resultType);
 		this.sqlCommandType = sqlCommandType;
+	}
+
+	public Boolean getUseGeneratedKeys() {
+		return useGeneratedKeys;
+	}
+
+	public void setUseGeneratedKeys(Boolean useGeneratedKeys) {
+		this.useGeneratedKeys = useGeneratedKeys;
+	}
+
+	public String getKeyProperty() {
+		return keyProperty;
+	}
+
+	public void setKeyProperty(String keyProperty) {
+		this.keyProperty = keyProperty;
 	}
 
 	public SqlSource getSqlSource() {

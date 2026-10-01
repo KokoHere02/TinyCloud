@@ -25,5 +25,5 @@ public interface StatementHandler {
 
 	<T> List<T> query(PreparedStatement statement) throws Exception;
 
-	int update(PreparedStatement statement) throws SQLException;
+	int update(PreparedStatement statement) throws Exception;
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="org.batis.builder.xml.XMLDataSourceTest$DataSourceMapper">
+    <select id="findName" resultType="java.lang.String">
+        SELECT name FROM users WHERE id = #{id}
+    </select>
+</mapper>

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
+import org.batis.datasource.UnpooledDataSource;
 import org.batis.session.Configuration;
 import org.dom4j.Document;
 import org.dom4j.DocumentException;
@@ -70,7 +71,7 @@ public class XMLConfigBuilder {
 		if (datasource == null) {
 			throw new NullPointerException("The value of datasource attribute can not be empty or null");
 		}
-		MysqlDataSource dataSource = new MysqlDataSource();
+		UnpooledDataSource dataSource = new UnpooledDataSource();
 		for (Element property : datasource.elements()) {
 			if (!PROPERTY.equals(property.getName())) {
 				throw new IllegalArgumentException("Root element must be <property>");
@@ -78,22 +79,23 @@ public class XMLConfigBuilder {
 			String name = property.attributeValue(NAME);
 			String value = property.attributeValue(VALUE);
 			if (DRIVER.equals(name)) {
+				dataSource.setDriver(value);
 			} else if (URL.equals(name)) {
 				if (value == null || value.isBlank()) {
 					throw new IllegalArgumentException("DataSource url must not be empty");
 				}
-				dataSource.setURL(value);
+				dataSource.setUrl(value);
 			} else if (USERNAME.equals(name)) {
 				if (value == null || value.isBlank()) {
 					throw new IllegalArgumentException(
 						"DataSource username must not be empty");
 				}
-				dataSource.setUser(value);
+				dataSource.setUsername(value);
 			} else if (PASSWORD.equals(name)) {
 				dataSource.setPassword(value);
 			}
 		}
-		if (dataSource.getUser() == null || dataSource.getURL() == null) {
+		if (dataSource.getUsername() == null || dataSource.getUrl() == null) {
 			throw new IllegalArgumentException("DataSource username or url must not be empty");
 		}
 		configuration.setDataSource(dataSource);

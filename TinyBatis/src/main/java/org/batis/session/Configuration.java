@@ -7,8 +7,13 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 import org.batis.binding.MapperRegistry;
+import org.batis.executor.Executor;
+import org.batis.executor.SimpleExecutor;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.ResultMap;
+import org.batis.plugin.Interceptor;
+import org.batis.plugin.InterceptorChain;
+import org.batis.transaction.Transaction;
 import org.batis.type.TypeHandlerRegistry;
 
 /**
@@ -21,6 +26,7 @@ public class Configuration {
 	protected final MapperRegistry mapperRegistry = new MapperRegistry(this);
 	private final Map<String, ResultMap> resultMaps = new HashMap<>();
 	private final TypeHandlerRegistry typeHandlerRegistry = new TypeHandlerRegistry();
+	private final InterceptorChain interceptorChain = new InterceptorChain();
 
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
@@ -59,6 +65,15 @@ public class Configuration {
 			throw new IllegalArgumentException("ResultMap not found: " + id);
 		}
 		return resultMap;
+	}
+
+	public void addInterceptor(Interceptor interceptor) {
+		interceptorChain.addInterceptor(interceptor);
+	}
+
+	public Executor newExecutor(Transaction transaction) {
+		Executor executor = new SimpleExecutor(this, transaction);
+		return interceptorChain.pluginAll(executor);
 	}
 
 	public boolean hasMapper(Class<?> type) {

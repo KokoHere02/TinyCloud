@@ -1,6 +1,7 @@
 package org.batis.session.defaults;
 
 
+import org.batis.executor.Executor;
 import org.batis.executor.SimpleExecutor;
 import org.batis.session.Configuration;
 import org.batis.session.SqlSession;
@@ -22,16 +23,19 @@ public class DefaultSqlSessionFactory implements SqlSessionFactory {
 
 	@Override
 	public SqlSession openSession() {
-		Transaction transaction =
-			new JdbcTransaction(configuration.getDataSource());
-		return new DefaultSqlSession(configuration,new SimpleExecutor(configuration, transaction));
+		return openSession(false);
 	}
 
 	@Override
 	public SqlSession openSession(boolean autoCommit) {
 		Transaction transaction =
 			new JdbcTransaction(configuration.getDataSource(), autoCommit);
-		return new DefaultSqlSession(configuration,new SimpleExecutor(configuration, transaction), autoCommit);
+		Executor executor = configuration.newExecutor(transaction);
+		return new DefaultSqlSession(
+			configuration,
+			executor,
+			autoCommit
+		);
 	}
 
 }

@@ -36,7 +36,7 @@ public class DefaultParameterHandler implements ParameterHandler {
 	public void setParameters(PreparedStatement statement) throws SQLException {
 		for (int i = 0; i < values.size(); i++) {
 			Object value = values.get(i);
-			if (value == null) {
+			if (value != null) {
 				bind(statement, i + 1, value.getClass(), value);
 			} else {
 				statement.setObject(i + 1, null);

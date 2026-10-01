@@ -4,6 +4,9 @@ import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.InvocationTargetException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
@@ -53,7 +56,10 @@ public final class PropertyAccessor {
 			return type == long.class || type == Long.class
 				|| type == int.class || type == Integer.class
 				|| type == boolean.class || type == Boolean.class
-				|| type == String.class;
+				|| type == String.class || type == BigDecimal.class
+				|| type == LocalDate.class || type == LocalDateTime.class
+				|| type == double.class || type == Double.class || type == char.class
+				|| type == Character.class;
 		}
 
 	}

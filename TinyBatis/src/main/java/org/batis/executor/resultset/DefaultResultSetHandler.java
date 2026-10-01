@@ -31,7 +31,7 @@ public class DefaultResultSetHandler implements ResultSetHandler {
 		ResultMap resultMap = mappedStatement.getResultMap();
 		while (resultSet.next()) {
 			if (resultMap != null) {
-				mapRowWithResultMap(resultSet, resultMap);
+				queryResult.add((T)mapRowWithResultMap(resultSet, resultMap));
 			} else {
 				queryResult.add((T) mapRow(resultSet, mappedStatement.getResultType()));
 			}
@@ -71,8 +71,11 @@ public class DefaultResultSetHandler implements ResultSetHandler {
 		int columnCount = metaData.getColumnCount();
 		for (int i = 1; i <= columnCount; i++) {
 			String columnLabel = metaData.getColumnLabel(i);
-			Object value = resultSet.getObject(i);
 			Field field = resultType.getDeclaredField(columnLabel);
+
+			TypeHandler<?> handler = registry.getTypeHandle(field.getType());
+			Object value = handler.getResult(resultSet, i);
+
 			field.setAccessible(true);
 			field.set(result, value);
 		}

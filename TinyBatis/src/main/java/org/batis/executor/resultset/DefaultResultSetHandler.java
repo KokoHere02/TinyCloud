@@ -49,6 +49,12 @@ public class DefaultResultSetHandler implements ResultSetHandler {
 			Field field = resultMap.type().getDeclaredField(mapping.property());
 			TypeHandler<?> typeHandle = registry.getTypeHandle(field.getType());
 			Object value = typeHandle.getResult(resultSet, mapping.column());
+			if (value == null && field.getType().isPrimitive()) {
+				throw new IllegalArgumentException(
+					"SQL NULL cannot be mapped to field " + field.getName()
+						+ " of type " + field.getType().getName()
+				);
+			}
 			field.setAccessible(true);
 			field.set(bean, value);
 		}
@@ -75,7 +81,12 @@ public class DefaultResultSetHandler implements ResultSetHandler {
 
 			TypeHandler<?> handler = registry.getTypeHandle(field.getType());
 			Object value = handler.getResult(resultSet, i);
-
+			if (value == null && field.getType().isPrimitive()) {
+				throw new IllegalArgumentException(
+					"SQL NULL cannot be mapped to field " + field.getName()
+						+ " of type " + field.getType().getName()
+				);
+			}
 			field.setAccessible(true);
 			field.set(result, value);
 		}

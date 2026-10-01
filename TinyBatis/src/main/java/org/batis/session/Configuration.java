@@ -9,6 +9,7 @@ import javax.sql.DataSource;
 import org.batis.binding.MapperRegistry;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.ResultMap;
+import org.batis.type.TypeHandlerRegistry;
 
 /**
  * @author hch
@@ -19,6 +20,7 @@ public class Configuration {
 	private DataSource dataSource;
 	protected final MapperRegistry mapperRegistry = new MapperRegistry(this);
 	private final Map<String, ResultMap> resultMaps = new HashMap<>();
+	private final TypeHandlerRegistry typeHandlerRegistry = new TypeHandlerRegistry();
 
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
@@ -29,6 +31,10 @@ public class Configuration {
 
 	public void setDataSource(DataSource dataSource) {
 		this.dataSource = dataSource;
+	}
+
+	public TypeHandlerRegistry getTypeHandlerRegistry() {
+		return typeHandlerRegistry;
 	}
 
 	public void addMappedStatement(MappedStatement mappedStatement) {

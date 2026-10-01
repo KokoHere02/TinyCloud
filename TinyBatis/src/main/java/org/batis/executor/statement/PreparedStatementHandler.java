@@ -12,6 +12,7 @@ import org.batis.executor.resultset.ResultSetHandler;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.MappedStatement;
 import org.batis.scripting.defaults.DefaultParameterHandler;
+import org.batis.type.TypeHandlerRegistry;
 
 /**
  * @author hch
@@ -24,11 +25,11 @@ public class PreparedStatementHandler implements StatementHandler {
 	protected final MappedStatement mappedStatement;
 	protected final ResultSetHandler resultSetHandler;
 
-	public PreparedStatementHandler(MappedStatement mappedStatement, BoundSql boundSql, List<Object> values) {
+	public PreparedStatementHandler(MappedStatement mappedStatement, BoundSql boundSql, List<Object> values, TypeHandlerRegistry registry) {
 		this.boundSql = boundSql;
-		this.parameterHandler = new DefaultParameterHandler(values);
+		this.parameterHandler = new DefaultParameterHandler(values, registry);
 		this.mappedStatement = mappedStatement;
-		this.resultSetHandler = new DefaultResultSetHandler();
+		this.resultSetHandler = new DefaultResultSetHandler(registry);
 	}
 
 	@Override

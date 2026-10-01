@@ -15,6 +15,8 @@ import org.batis.executor.parameter.ParameterHandler;
 import org.batis.mapping.BoundSql;
 import org.batis.mapping.ParameterMapping;
 import org.batis.scripting.PropertyAccessor;
+import org.batis.type.TypeHandler;
+import org.batis.type.TypeHandlerRegistry;
 
 /**
  * @author hch
@@ -22,19 +24,34 @@ import org.batis.scripting.PropertyAccessor;
  */
 public class DefaultParameterHandler implements ParameterHandler {
 
-
 	private final List<Object> values;
+	private final TypeHandlerRegistry typeHandlerRegistry;
 
-	public DefaultParameterHandler(List<Object> values) {
-		this.values = Collections.unmodifiableList(new ArrayList<>(values));
+	public DefaultParameterHandler(List<Object> values, TypeHandlerRegistry typeHandlerRegistry) {
+		this.values = values;
+		this.typeHandlerRegistry = typeHandlerRegistry;
 	}
 
 	@Override
 	public void setParameters(PreparedStatement statement) throws SQLException {
 		for (int i = 0; i < values.size(); i++) {
-			statement.setObject(i + 1, values.get(i));
+			Object value = values.get(i);
+			if (value == null) {
+				bind(statement, i + 1, value.getClass(), value);
+			} else {
+				statement.setObject(i + 1, null);
+			}
 		}
+	}
 
+	private <T> void bind(
+		PreparedStatement ps,
+		int index,
+		Class<T> javaType,
+		Object value
+	) throws SQLException {
+		TypeHandler<T> handle = typeHandlerRegistry.getTypeHandle(javaType);
+		handle.setParameter(ps, index, javaType.cast(value), null);
 	}
 
 

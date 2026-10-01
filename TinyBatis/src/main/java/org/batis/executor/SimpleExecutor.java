@@ -48,7 +48,7 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values);
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry());
 
 		clearLocalCache();
 
@@ -83,7 +83,7 @@ public class SimpleExecutor implements Executor {
 		} catch (SQLException e) {
 			throw new RuntimeException(e);
 		}
-		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values);
+		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry());
 		try (
 			PreparedStatement preparedStatement = handler.prepare(conn);
 			) {

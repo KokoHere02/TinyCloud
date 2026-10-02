@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="recorder" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$Recorder"/>
+    <bean id="autoProxyCreator" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$TrackingCreator"/>
+    <bean id="service" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$ServiceImpl" lazyInit="false">
+        <property name="name" value="earth"/>
+        <property name="recorder" ref="recorder"/>
+        <property name="client" ref="client"/>
+    </bean>
+    <bean id="client" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$Client" lazyInit="false">
+        
+    </bean>
+    <bean id="before" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$Before">
+        <property name="recorder" ref="recorder"/>
+    </bean>
+    <bean id="returning" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$Returning">
+        <property name="recorder" ref="recorder"/>
+    </bean>
+    <bean id="unmatched" class="org.springframework.testfixture.aop.lifecycle.MultiAspectFixture$Unmatched"/>
+    <bean id="beforeAdvisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">
+        <property name="expression" value="execution(* org.springframework.testfixture.aop.lifecycle.MultiAspectFixture.ServiceImpl.work(..))"/>
+        <property name="advice" ref="before"/>
+    </bean>
+    <bean id="returningAdvisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">
+        <property name="expression" value="execution(* org.springframework.testfixture.aop.lifecycle.MultiAspectFixture.ServiceImpl.work(..))"/>
+        <property name="advice" ref="returning"/>
+    </bean>
+    <bean id="unmatchedAdvisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">
+        <property name="expression" value="execution(* org.springframework.testfixture.aop.lifecycle.MultiAspectFixture.ServiceImpl.missing(..))"/>
+        <property name="advice" ref="unmatched"/>
+    </bean>
+</beans>

@@ -68,6 +68,9 @@ public abstract class AbstractAutowireCapableBeanFactory
 			applyPropertyValues(name, bean, beanDefinition);
 			bean = initializeBean(name, bean, beanDefinition);
 		} catch (Exception e) {
+			if (beanDefinition.isSingleton()) {
+				removeSingleton(name);
+			}
 			throw new BeansException("Instantiation of ["+ name +"] bean failed ", e);
 		}
 		registryDisposableBeanIfNecessary(name, bean, beanDefinition);

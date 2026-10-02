@@ -59,6 +59,12 @@ public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 		disposableBeans.put(name, disposableBean);
 	}
 
+	protected void removeSingleton(String beanName) {
+		singletonObjects.remove(beanName);
+		earlySingletonObjects.remove(beanName);
+		singletonFactories.remove(beanName);
+	}
+
 	protected void addSingletonFactory(String beanName, ObjectFactory<?> singletonFactory) {
 		singletonFactories.put(beanName, singletonFactory);
 	}

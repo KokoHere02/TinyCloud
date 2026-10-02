@@ -100,4 +100,23 @@ public class DefaultSingletonBeanRegistryTest {
         assertFalse(registry.singletonFactories.containsKey("bean"));
         assertTrue("清理不能影响其他 Bean", registry.singletonFactories.containsKey("other"));
     }
+
+    @Test
+    public void shouldRemoveAllCacheEntriesWithoutAffectingOtherBeans() {
+        Object completed = new Object();
+        registry.addSingleton("other", completed);
+        registry.addSingleton("failed", new Object());
+        registry.earlySingletonObjects.put("failed", new Object());
+        registry.addSingletonFactory("failed", () -> {
+            throw new AssertionError("Removal must not invoke the early reference factory");
+        });
+
+        registry.removeSingleton("failed");
+
+        assertFalse(registry.singletonObjects.containsKey("failed"));
+        assertFalse(registry.earlySingletonObjects.containsKey("failed"));
+        assertFalse(registry.singletonFactories.containsKey("failed"));
+        assertNull(registry.getSingleton("failed"));
+        assertSame(completed, registry.getSingleton("other"));
+    }
 }

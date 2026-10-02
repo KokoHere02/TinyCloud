@@ -139,12 +139,12 @@ public class DispatcherServletTest {
     }
 
     @Test
-    public void nonNullModelAndViewReportsUnsupportedRendering() throws Exception {
+    public void modelAndViewWithoutViewNameFailsClearly() throws Exception {
         InspectableServlet servlet = initialized();
         try {
             ServletException error = assertThrows(ServletException.class,
                 () -> servlet.service(request("GET", "/view", ""), new Response().proxy()));
-            assertTrue(error.getMessage().contains("View rendering"));
+            assertEquals("View name must not be empty", error.getMessage());
         } finally {
             servlet.destroy();
         }

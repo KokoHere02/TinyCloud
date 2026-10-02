@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.web.servlet.view.View;
+import org.springframework.web.servlet.view.ViewResolver;
 
 /**
  * @author hch
@@ -16,6 +18,7 @@ public class DispatcherServlet extends FrameworkServlet{
 
 	private List<HandlerMapping> handlerMappings = List.of();
 	private List<HandlerAdapter> handlerAdapters = List.of();
+	private List<ViewResolver> viewResolvers = List.of();
 
 	@Override
 	protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -31,6 +34,10 @@ public class DispatcherServlet extends FrameworkServlet{
 		handlerMappings = List.copyOf(
 			context.getBeansOfType(HandlerMapping.class).values()
 		);
+		viewResolvers = List.copyOf(
+			context.getBeansOfType(ViewResolver.class).values()
+		);
+
 		if (handlerMappings.isEmpty() || handlerAdapters.isEmpty()) {
 			throw new ServletException(
 				"HandlerMapping and HandlerAdapter must be configured"
@@ -55,13 +62,11 @@ public class DispatcherServlet extends FrameworkServlet{
 			if (!chain.applyPreHandle(request, response, handler)) {
 				return;
 			}
-			ModelAndView modelAndView = handlerAdapter.handle(request, response, handler);
-			chain.applyPostHandle(request, response, modelAndView);
 
-			if (modelAndView != null) {
-				throw new ServletException(
-					"View rendering is not supported yet"
-				);
+			ModelAndView mv = handlerAdapter.handle(request, response, handler);
+			chain.applyPostHandle(request, response, mv);
+			if (mv != null) {
+				render(mv, request, response);
 			}
 		} catch (Exception e) {
 			failure = e;
@@ -74,6 +79,26 @@ public class DispatcherServlet extends FrameworkServlet{
 		} finally {
 			chain.triggerAfterCompletion(request, response, failure);
 		}
+	}
+
+	protected void render(
+		ModelAndView mv,
+		HttpServletRequest request,
+		HttpServletResponse response
+	) throws Exception{
+		String viewName = mv.getViewName();
+		if (viewName == null || viewName.isBlank()) {
+			throw new ServletException("View name must not be empty");
+		}
+		for (ViewResolver resolver : viewResolvers) {
+			View view = resolver.resolveViewName(viewName);
+			if (view != null) {
+				view.render(mv.getModel(), request, response);
+				return;
+			}
+		}
+		throw new ServletException("Cannot resolve view: " + viewName);
+
 	}
 
 	protected HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {

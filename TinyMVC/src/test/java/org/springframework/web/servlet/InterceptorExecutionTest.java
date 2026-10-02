@@ -166,7 +166,7 @@ public class InterceptorExecutionTest {
         ModelAndView view = new ModelAndView();
         DispatchFixture servlet = new DispatchFixture((request, response) -> view, a);
         ServletException failure = assertThrows(ServletException.class, servlet::dispatch);
-        assertTrue(failure.getMessage().contains("View rendering"));
+        assertEquals("View name must not be empty", failure.getMessage());
         assertSame(view, a.receivedView);
         assertSame(failure, a.completionErrors.get(0));
         assertEquals(List.of("A.pre", "A.post", "A.after"), events);

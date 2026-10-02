@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="handlerMapping" class="org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping"/>
+    <bean id="handlerAdapter" class="org.springframework.web.servlet.mvc.SimpleControllerHandlerAdapter"/>
+    <bean id="greetingService" class="org.springframework.web.servlet.DispatcherServletTest$GreetingService"/>
+    <bean id="/hello" class="org.springframework.web.servlet.DispatcherServletTest$HelloController">
+        <property name="greetingService" ref="greetingService"/>
+    </bean>
+    <bean id="/failure" class="org.springframework.web.servlet.DispatcherServletTest$FailureController"/>
+    <bean id="/view" class="org.springframework.web.servlet.DispatcherServletTest$ViewController"/>
+    <bean id="/unsupported" class="java.lang.Object"/>
+</beans>

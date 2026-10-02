@@ -49,7 +49,9 @@ XML 中的 `class` 使用辅助类的完整包名，测试通过 `classpath:` �
 
 AOP 辅助类移动时，需要同时更新 Java 导入、XML 的 `class` 和切点表达式中的完整类名。动态代理测试通过断言输出顺序验证现有示例 Advice 的行为，捕获输出后恢复 `System.out`。
 
-当前用例尚未覆盖三级缓存、循环依赖及早期代理引用的一致性；这些需要配合相关实现补充专项测试。
+三级缓存与循环依赖已有 `DefaultSingletonBeanRegistryTest`、`ThreeLevelCacheIntegrationTest` 等专项测试；AOP 还包含 `InterceptorChainTest`、`AopMethodRegressionTest`、`AdviceInterceptorTest`、`AdviceAutoAdaptationTest` 和 `MultiAspectLifecycleTest`。这些覆盖部分早期引用与代理组合，不代表所有循环依赖场景均受支持。
+
+2026-10-02 修复创建失败后的缓存残留问题后，全量 127 个测试通过。原失败用例 `BeanPropertyInjectionTest.shouldReportMissingDependencyAndAllowRetryAfterRegistration` 和 `XmlBeanDefinitionReaderTest.shouldReportMissingReferencedBeanOnLookup` 均已通过。新增 `BeanCreationFailureTest` 验证初始化失败后已暴露的早期引用被清除、重试创建新实例；注册表测试验证清理不影响其他 Bean。项目能力、使用示例及限制见 [模块 README](../../README.md)。
 
 ## 运行方式
 

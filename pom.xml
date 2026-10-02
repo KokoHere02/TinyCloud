@@ -11,6 +11,7 @@
     <modules>
         <module>TinySpring</module>
         <module>TinyBatis</module>
+        <module>TinyMVC</module>
     </modules>
 
     <properties>

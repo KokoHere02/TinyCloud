@@ -1,6 +1,7 @@
 package org.springframework.web.servlet.handler;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.web.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.HandlerExecutionChain;
 
@@ -20,7 +22,7 @@ public class BeanNameUrlHandlerMapping implements HandlerMapping, ApplicationCon
 
 	private ApplicationContext applicationContext;
 	private final Map<String, String> handlerMap = new HashMap<>();
-
+	private List<HandlerInterceptor> interceptors = List.of();
 
 	@Override
 	public HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
@@ -30,7 +32,15 @@ public class BeanNameUrlHandlerMapping implements HandlerMapping, ApplicationCon
 			return null;
 		}
 		Object handler = applicationContext.getBean(beanName);
-		return new HandlerExecutionChain(handler);
+		HandlerExecutionChain chain = new HandlerExecutionChain(handler);
+		for (HandlerInterceptor interceptor : interceptors) {
+			chain.addInterceptor(interceptor);
+		}
+		return chain;
+	}
+
+	public void setInterceptors(List<HandlerInterceptor> interceptors) {
+		this.interceptors = List.copyOf(interceptors);
 	}
 
 	@Override

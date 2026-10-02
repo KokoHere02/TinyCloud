@@ -47,13 +47,32 @@ public class DispatcherServlet extends FrameworkServlet{
 			response.sendError(HttpServletResponse.SC_NOT_FOUND);
 			return;
 		}
-		Object handler = chain.getHandler();
-		HandlerAdapter handlerAdapter = getHandlerAdapter(handler);
-		ModelAndView modelAndView = handlerAdapter.handle(request, response, handler);
-		if (modelAndView != null) {
-			throw new ServletException(
-				"View rendering is not supported yet"
-			);
+		Exception failure = null;
+		try {
+
+			Object handler = chain.getHandler();
+			HandlerAdapter handlerAdapter = getHandlerAdapter(handler);
+			if (!chain.applyPreHandle(request, response, handler)) {
+				return;
+			}
+			ModelAndView modelAndView = handlerAdapter.handle(request, response, handler);
+			chain.applyPostHandle(request, response, modelAndView);
+
+			if (modelAndView != null) {
+				throw new ServletException(
+					"View rendering is not supported yet"
+				);
+			}
+		} catch (Exception e) {
+			failure = e;
+			throw e;
+		} catch (Throwable e) {
+			ServletException wrapped =
+				new ServletException("Handler dispatch failed", e);
+			failure = wrapped;
+			throw wrapped;
+		} finally {
+			chain.triggerAfterCompletion(request, response, failure);
 		}
 	}
 

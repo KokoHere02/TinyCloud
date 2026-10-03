@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="users" class="org.springframework.web.servlet.RequestMappingHandlerMappingTest$Users" lazyInit="true"/>
+    <bean id="duplicate" class="org.springframework.web.servlet.RequestMappingHandlerMappingTest$Duplicate" lazyInit="true"/>
+</beans>

@@ -1,14 +1,19 @@
 package org.springframework.web.servlet;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
-import org.springframework.web.bind.RequestParameterException;
-import org.springframework.web.bind.UnsupportedMediaTypeException;
+import org.springframework.web.bind.MethodNotAllowedException;
+import org.springframework.web.bind.NoHandlerFoundException;
+import org.springframework.web.enums.RequestMethod;
+import org.springframework.web.method.HandlerExceptionResolver;
 import org.springframework.web.servlet.view.View;
 import org.springframework.web.servlet.view.ViewResolver;
 
@@ -21,6 +26,7 @@ public class DispatcherServlet extends FrameworkServlet{
 	private List<HandlerMapping> handlerMappings = List.of();
 	private List<HandlerAdapter> handlerAdapters = List.of();
 	private List<ViewResolver> viewResolvers = List.of();
+	private List<HandlerExceptionResolver> resolvers = List.of();
 
 	@Override
 	protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -40,6 +46,10 @@ public class DispatcherServlet extends FrameworkServlet{
 			context.getBeansOfType(ViewResolver.class).values()
 		);
 
+		resolvers = List.copyOf(
+			context.getBeansOfType(HandlerExceptionResolver.class).values()
+		);
+
 		if (handlerMappings.isEmpty() || handlerAdapters.isEmpty()) {
 			throw new ServletException(
 				"HandlerMapping and HandlerAdapter must be configured"
@@ -51,15 +61,16 @@ public class DispatcherServlet extends FrameworkServlet{
 		HttpServletRequest request,
 		HttpServletResponse response
 	) throws Exception {
-		HandlerExecutionChain chain = getHandler(request);
-		if (chain == null) {
-			response.sendError(HttpServletResponse.SC_NOT_FOUND);
-			return;
-		}
+		HandlerExecutionChain chain = null;
+		Object handler = null;
 		Exception failure = null;
 		try {
+			chain = getHandler(request);
+			if (chain == null) {
+				throw new NoHandlerFoundException(request.getRequestURI());
+			}
 
-			Object handler = chain.getHandler();
+			handler = chain.getHandler();
 			HandlerAdapter handlerAdapter = getHandlerAdapter(handler);
 			if (!chain.applyPreHandle(request, response, handler)) {
 				return;
@@ -70,29 +81,36 @@ public class DispatcherServlet extends FrameworkServlet{
 			if (mv != null) {
 				render(mv, request, response);
 			}
-		} catch (RequestParameterException e) {
-			failure = e;
-			response.sendError(
-				HttpServletResponse.SC_BAD_REQUEST,
-				e.getMessage()
-			);
-		} catch (UnsupportedMediaTypeException e) {
-			failure = e;
-			response.sendError(
-				HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
-				e.getMessage()
-			);
 		} catch (Exception e) {
 			failure = e;
-			throw e;
+			if (!processException(request, response, handler, e)) {
+				throw e;
+			}
 		} catch (Throwable e) {
 			ServletException wrapped =
 				new ServletException("Handler dispatch failed", e);
 			failure = wrapped;
 			throw wrapped;
 		} finally {
-			chain.triggerAfterCompletion(request, response, failure);
+			if (chain != null) {
+				chain.triggerAfterCompletion(request, response, failure);
+			}
 		}
+	}
+
+	private boolean processException(
+		HttpServletRequest request,
+		HttpServletResponse response,
+		Object handler,
+		Exception exception
+	) throws Exception {
+		for (HandlerExceptionResolver resolver : resolvers) {
+			if (resolver.resolveException(
+				request, response, handler, exception)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	protected void render(
@@ -116,11 +134,26 @@ public class DispatcherServlet extends FrameworkServlet{
 	}
 
 	protected HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
+		Set<RequestMethod> allowedMethods =
+			EnumSet.noneOf(RequestMethod.class);
+		boolean methodMismatch = false;
+
 		for (HandlerMapping handlerMapping : handlerMappings) {
-			HandlerExecutionChain handler = handlerMapping.getHandler(request);
-			if (handler != null) {
-				return handler;
+			try {
+				HandlerExecutionChain chain = handlerMapping.getHandler(request);
+				if (chain != null) {
+					return chain;
+				}
+			} catch (MethodNotAllowedException e) {
+				methodMismatch = true;
+				Collections.addAll(allowedMethods, e.getMethods());
 			}
+		}
+		if (methodMismatch) {
+			throw new MethodNotAllowedException(
+				request.getRequestURI(),
+				allowedMethods.toArray(RequestMethod[]::new)
+			);
 		}
 		return null;
 	}

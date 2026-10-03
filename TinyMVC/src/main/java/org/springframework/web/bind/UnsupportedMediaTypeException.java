@@ -1,6 +1,7 @@
 package org.springframework.web.bind;
 
 public class UnsupportedMediaTypeException extends RuntimeException {
+
 	public UnsupportedMediaTypeException(String message) {
 		super(message);
 	}

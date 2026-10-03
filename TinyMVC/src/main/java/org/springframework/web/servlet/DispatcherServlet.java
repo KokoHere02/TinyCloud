@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.bind.RequestParameterException;
+import org.springframework.web.bind.UnsupportedMediaTypeException;
 import org.springframework.web.servlet.view.View;
 import org.springframework.web.servlet.view.ViewResolver;
 
@@ -73,6 +74,12 @@ public class DispatcherServlet extends FrameworkServlet{
 			failure = e;
 			response.sendError(
 				HttpServletResponse.SC_BAD_REQUEST,
+				e.getMessage()
+			);
+		} catch (UnsupportedMediaTypeException e) {
+			failure = e;
+			response.sendError(
+				HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
 				e.getMessage()
 			);
 		} catch (Exception e) {

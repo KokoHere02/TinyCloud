@@ -11,9 +11,13 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
+import org.springframework.web.annotations.ResponseBody;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.HandlerMethodReturnValueHandler;
 import org.springframework.web.method.InvocableHandlerMethod;
+import org.springframework.web.method.ModelAndViewReturnValueHandler;
 import org.springframework.web.method.RequestParamMethodArgumentResolver;
+import org.springframework.web.method.RequestResponseBodyMethodProcessor;
 import org.springframework.web.servlet.HandlerAdapter;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -27,8 +31,11 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 
 	private final InvocableHandlerMethod invocableHandlerMethod =
 		new InvocableHandlerMethod(
-			List.of(new RequestParamMethodArgumentResolver())
+			List.of(new RequestParamMethodArgumentResolver(), new RequestResponseBodyMethodProcessor())
 		);
+
+	private final List<HandlerMethodReturnValueHandler> returnValueHandlers =
+		List.of(new RequestResponseBodyMethodProcessor(), new ModelAndViewReturnValueHandler());
 
 	@Override
 	public void setBeanFactory(BeanFactory beanFactory) throws BeansException {
@@ -48,22 +55,21 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 			);
 		}
 		Method method = handlerMethod.getMethod();
-
 		Object result = invocableHandlerMethod.invoke(handlerMethod, beanFactory, request, response);
 
-		return toModelAndView(result, method);
-	}
+		Class<?> controllerType = beanFactory
+			.getBeanDefinition(handlerMethod.getBeanName())
+			.getBeanClass();
 
-	private ModelAndView toModelAndView(Object result, Method method) throws ServletException {
-		if (result == null) {
-			return null;
+
+		for (HandlerMethodReturnValueHandler returnValueHandler : returnValueHandlers) {
+			if (returnValueHandler.supportsReturnType(method, controllerType)) {
+				return returnValueHandler.handleReturnValue(
+					result, method, controllerType, request, response
+				);
+			}
 		}
-		if (result instanceof ModelAndView modelAndView) {
-			return modelAndView;
-		}
-		if (result instanceof String viewName) {
-			return new ModelAndView(viewName);
-		}
+
 		throw new ServletException(
 			"Unsupported controller return type: "
 				+ result.getClass().getName()
@@ -71,5 +77,7 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 		);
 
 	}
+
+
 
 }

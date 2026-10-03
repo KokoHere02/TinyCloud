@@ -100,11 +100,11 @@ public class RequestMappingHandlerAdapterTest {
         assertEquals(1, controller().calls);
     }
 
-    @Test public void parametersAreRejectedBeforeBeanLookupOrMethodExecution() throws Exception {
+    @Test public void parametersWithoutResolverAreRejectedBeforeBeanLookupOrMethodExecution() throws Exception {
         // This bean does not exist: argument validation must happen before bean lookup.
         HandlerMethod handler = new HandlerMethod("absent", TestController.class.getMethod("parameter", String.class));
         ServletException failure = assertThrows(ServletException.class, () -> adapter.handle(null, null, handler));
-        assertTrue(failure.getMessage().contains("Only no-argument"));
+        assertTrue(failure.getMessage().contains("No argument resolver"));
         assertTrue(failure.getMessage().contains("parameter"));
         assertEquals(0, controller().calls);
     }

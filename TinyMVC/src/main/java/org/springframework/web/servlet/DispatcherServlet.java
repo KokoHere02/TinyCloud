@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.web.bind.RequestParameterException;
 import org.springframework.web.servlet.view.View;
 import org.springframework.web.servlet.view.ViewResolver;
 
@@ -68,6 +69,12 @@ public class DispatcherServlet extends FrameworkServlet{
 			if (mv != null) {
 				render(mv, request, response);
 			}
+		} catch (RequestParameterException e) {
+			failure = e;
+			response.sendError(
+				HttpServletResponse.SC_BAD_REQUEST,
+				e.getMessage()
+			);
 		} catch (Exception e) {
 			failure = e;
 			throw e;

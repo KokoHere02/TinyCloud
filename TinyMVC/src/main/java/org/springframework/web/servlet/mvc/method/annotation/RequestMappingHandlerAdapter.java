@@ -1,7 +1,7 @@
 package org.springframework.web.servlet.mvc.method.annotation;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +12,8 @@ import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.InvocableHandlerMethod;
+import org.springframework.web.method.RequestParamMethodArgumentResolver;
 import org.springframework.web.servlet.HandlerAdapter;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -23,6 +25,10 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 
 	private ConfigurableListableBeanFactory beanFactory;
 
+	private final InvocableHandlerMethod invocableHandlerMethod =
+		new InvocableHandlerMethod(
+			List.of(new RequestParamMethodArgumentResolver())
+		);
 
 	@Override
 	public void setBeanFactory(BeanFactory beanFactory) throws BeansException {
@@ -43,40 +49,9 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 		}
 		Method method = handlerMethod.getMethod();
 
-		if (method.getParameterCount() != 0) {
-			throw new ServletException(
-				"Only no-argument controller methods are supported: "
-					+ method.toGenericString()
-			);
-		}
-		Object controller = beanFactory.getBean(handlerMethod.getBeanName());
-		Object result = invokeMethod(method, controller);
+		Object result = invocableHandlerMethod.invoke(handlerMethod, beanFactory, request, response);
 
 		return toModelAndView(result, method);
-	}
-
-	private Object invokeMethod(
-		Method method,
-		Object controller
-	) throws Exception {
-		try {
-			return method.invoke(controller);
-		} catch (InvocationTargetException e) {
-			Throwable cause = e.getCause();
-
-			if (cause instanceof Exception exception) {
-				throw exception;
-			}
-
-			if (cause instanceof Error error) {
-				throw error;
-			}
-			throw new ServletException(
-				"Controller invocation failed: "
-					+ method.toGenericString(),
-				cause
-			);
-		}
 	}
 
 	private ModelAndView toModelAndView(Object result, Method method) throws ServletException {

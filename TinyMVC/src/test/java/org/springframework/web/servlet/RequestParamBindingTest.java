@@ -144,7 +144,7 @@ public class RequestParamBindingTest {
             events.add("render"); rendered = mv;
         }
     }
-    @Test public void bindingErrorsSend400SkipControllerPostAndRenderingAndReachCompletion() throws Exception {
+    @Test public void bindingErrorsWithoutResolverPropagateAndReachCompletion() throws Exception {
         for (Map<String,String> parameters : List.of(Map.<String,String>of(), Map.of("id","abc"), Map.of("id","1","page",""))) {
             DispatchFixture servlet = new DispatchFixture("detail");
             List<Integer> errors = new ArrayList<>();
@@ -153,8 +153,10 @@ public class RequestParamBindingTest {
                     if (!m.getName().equals("sendError")) throw new AssertionError(m.getName());
                     errors.add((Integer) args[0]); assertNotNull(args[1]); return null;
                 });
-            servlet.doDispatcher(request(parameters), response);
-            assertEquals(List.of(400), errors);
+            RequestParameterException failure = assertThrows(RequestParameterException.class,
+                () -> servlet.doDispatcher(request(parameters), response));
+            assertTrue(errors.isEmpty());
+            assertSame(failure, servlet.completionFailure);
             assertEquals(List.of("pre","after"), servlet.events);
             assertTrue(servlet.completionFailure instanceof RequestParameterException);
             assertNull(servlet.rendered);

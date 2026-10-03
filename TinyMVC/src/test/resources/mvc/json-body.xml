@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans>
+    <bean id="exceptionResolver" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
     <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
     <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
     <bean id="controller" class="org.springframework.web.servlet.JsonBodyIntegrationTest$JsonController"/>

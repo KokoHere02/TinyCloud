@@ -53,6 +53,10 @@ public class JsonBodyIntegrationTest {
         public void completed() { calls++; }
         @RequestMapping("/view")
         public String view() { calls++; return "hello"; }
+        @RequestMapping(value="/post-only", method=org.springframework.web.enums.RequestMethod.GET) @ResponseBody
+        public String getOnly() { calls++; return "hello"; }
+        @RequestMapping("/server-error") @ResponseBody
+        public String serverError() { calls++; throw new IllegalStateException("private database detail"); }
     }
     public static class BaseController {
         @RequestMapping("/class-body") public User inherited() { return new User("class-level", 18); }
@@ -118,6 +122,7 @@ public class JsonBodyIntegrationTest {
         int writerCalls;
         String contentType;
         String errorMessage;
+        String allow;
         final ServletInputStream inputStream;
         final ServletOutputStream outputStream;
         Exchange(String body) {
@@ -156,6 +161,11 @@ public class JsonBodyIntegrationTest {
                 switch(method.getName()) {
                     case "getOutputStream": exchange.writerCalls++; return exchange.outputStream;
                     case "setContentType": exchange.contentType=(String)args[0]; return null;
+                    case "isCommitted": return false;
+                    case "resetBuffer": exchange.output.reset(); return null;
+                    case "setStatus": exchange.status=(Integer)args[0]; return null;
+                    case "setHeader":
+                        assertEquals("Allow", args[0]); exchange.allow=(String)args[1]; return null;
                     case "sendError": exchange.errorCalls++; exchange.status=(Integer)args[0];
                         exchange.errorMessage=args.length>1 ? (String)args[1] : null; return null;
                     default: throw new AssertionError("Unexpected response call: "+method.getName());
@@ -172,11 +182,14 @@ public class JsonBodyIntegrationTest {
         assertEquals(0,views.resolutions);
         assertEquals(0,views.renders);
     }
-    private void assertFailure(Exchange exchange,int status,Class<? extends Exception> type) {
+    private void assertFailure(Exchange exchange,int status,Class<? extends Exception> type) throws Exception {
         assertEquals(status,exchange.status);
-        assertEquals(1,exchange.errorCalls);
-        assertNotNull(exchange.errorMessage);
-        assertEquals("",exchange.body());
+        assertEquals(0,exchange.errorCalls);
+        assertEquals("application/json",exchange.contentType);
+        var error=JSON.readTree(exchange.body());
+        assertEquals(status,error.get("status").asInt());
+        assertFalse(error.get("message").asString().isBlank());
+        assertTrue(error.get("path").asString().startsWith("/app/"));
         assertEquals(0,controller.calls);
         assertEquals(0,views.resolutions);
         assertEquals(List.of("pre","after"),events);
@@ -265,5 +278,32 @@ public class JsonBodyIntegrationTest {
         assertEquals(1,controller.calls);
         assertFalse(exchange.inputClosed);
         assertFalse(exchange.outputClosed);
+    }
+
+    @Test public void missingPathProduces404JsonWithoutRunningInterceptors() throws Exception {
+        Exchange exchange=send("/missing","",null);
+        assertEquals(404,exchange.status);
+        var error=JSON.readTree(exchange.body());
+        assertEquals(404,error.get("status").asInt());
+        assertEquals("/app/missing",error.get("path").asString());
+        assertTrue(events.isEmpty());
+        assertEquals(0,controller.calls);
+    }
+    @Test public void methodMismatchProduces405JsonAndAllowHeader() throws Exception {
+        Exchange exchange=send("/post-only","",null);
+        assertEquals(405,exchange.status);
+        assertEquals("GET",exchange.allow);
+        assertEquals(405,JSON.readTree(exchange.body()).get("status").asInt());
+        assertTrue(events.isEmpty());
+        assertEquals(0,controller.calls);
+    }
+    @Test public void unexpectedExceptionProducesGeneric500AndPreservesCompletionFailure() throws Exception {
+        Exchange exchange=send("/server-error","",null);
+        assertEquals(500,exchange.status);
+        assertEquals(500,JSON.readTree(exchange.body()).get("status").asInt());
+        assertFalse(exchange.body().contains("private database detail"));
+        assertEquals(List.of("pre","after"),events);
+        assertEquals("private database detail",completionErrors.getFirst().getMessage());
+        assertEquals(1,controller.calls);
     }
 }

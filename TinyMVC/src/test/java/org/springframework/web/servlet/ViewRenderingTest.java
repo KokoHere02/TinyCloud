@@ -95,6 +95,7 @@ public class ViewRenderingTest {
                     if (args[0] == HandlerMapping.class) return Map.of("mapping", mapping);
                     if (args[0] == HandlerAdapter.class) return Map.of("adapter", new SimpleControllerHandlerAdapter());
                     if (args[0] == ViewResolver.class) return resolverBeans;
+                    if (args[0] == org.springframework.web.method.HandlerExceptionResolver.class) return Map.of();
                     throw new AssertionError("Unexpected bean type: " + args[0]);
                 });
             onRefresh(context);

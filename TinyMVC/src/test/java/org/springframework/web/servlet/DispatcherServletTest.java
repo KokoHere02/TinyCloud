@@ -100,12 +100,13 @@ public class DispatcherServletTest {
     }
 
     @Test
-    public void unknownPathReturns404WithoutCallingController() throws Exception {
+    public void unknownPathWithoutResolverPropagatesWithoutCallingController() throws Exception {
         InspectableServlet servlet = initialized();
         try {
             Response response = new Response();
-            servlet.service(request("GET", "/missing", ""), response.proxy());
-            assertEquals(404, response.status);
+            ServletException failure = assertThrows(ServletException.class,
+                () -> servlet.service(request("GET", "/missing", ""), response.proxy()));
+            assertTrue(failure.getCause() instanceof org.springframework.web.bind.NoHandlerFoundException);
             assertEquals("", response.body.toString());
             assertEquals(0, servlet.greeting().calls);
         } finally {

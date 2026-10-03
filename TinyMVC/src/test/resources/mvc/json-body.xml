@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+    <bean id="controller" class="org.springframework.web.servlet.JsonBodyIntegrationTest$JsonController"/>
+    <bean id="classController" class="org.springframework.web.servlet.JsonBodyIntegrationTest$ClassBodyController"/>
+    <bean id="views" class="org.springframework.web.servlet.JsonBodyIntegrationTest$RecordingViewResolver"/>
+</beans>

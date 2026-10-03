@@ -79,6 +79,7 @@ public class RequestMappingHandlerMappingTest {
         return (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(),
             new Class<?>[] {HttpServletRequest.class}, (proxy, method, args) -> switch (method.getName()) {
                 case "getRequestURI" -> uri;
+                case "getMethod" -> "GET";
                 case "getContextPath" -> contextPath;
                 default -> throw new AssertionError("Unexpected request call: " + method.getName());
             });

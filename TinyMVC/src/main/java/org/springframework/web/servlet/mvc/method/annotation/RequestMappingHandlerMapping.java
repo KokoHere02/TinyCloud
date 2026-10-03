@@ -2,6 +2,7 @@ package org.springframework.web.servlet.mvc.method.annotation;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.HandlerInterceptor;
 import org.springframework.web.annotations.RequestMapping;
+import org.springframework.web.bind.MethodNotAllowedException;
+import org.springframework.web.enums.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
@@ -32,7 +35,7 @@ public class RequestMappingHandlerMapping
 
 	private ConfigurableListableBeanFactory beanFactory;
 	private ConfigurableApplicationContext applicationContext;
-	private final Map<String, HandlerMethod> handlerMethods =
+	private final Map<String, Map<RequestMethod, HandlerMethod>> handlerMethods =
 		new LinkedHashMap<>();
 	private List<HandlerInterceptor> interceptors = List.of();
 
@@ -62,9 +65,12 @@ public class RequestMappingHandlerMapping
 					continue;
 				}
 				String path = combinePath(prefix, methodMapping.value());
+				RequestMethod[] methoded = methodMapping.method();
+
 				registerHandlerMethod(
 					path,
-					new HandlerMethod(beanName, method)
+					new HandlerMethod(beanName, method),
+					methoded
 				);
 			}
 		}
@@ -81,16 +87,25 @@ public class RequestMappingHandlerMapping
 
 	private void registerHandlerMethod(
 		String path,
-		HandlerMethod handlerMethod) {
+		HandlerMethod handlerMethod,
+		RequestMethod[] requestMethods
+	) {
 
-		HandlerMethod previous =
-			handlerMethods.putIfAbsent(path, handlerMethod);
+		RequestMethod[] methods = requestMethods.length == 0
+			? RequestMethod.values()
+			: requestMethods;
+		Map<RequestMethod, HandlerMethod> methodMap =
+			handlerMethods.computeIfAbsent(path, key -> new HashMap<>());
+		for (RequestMethod requestMethod : methods) {
+			HandlerMethod previous =
+				methodMap.putIfAbsent(requestMethod, handlerMethod);
 
-		if (previous != null) {
-			throw new BeansException(
-				"Ambiguous mapping '" + path + "': "
-					+ previous + " conflicts with " + handlerMethod
-			);
+			if (previous != null) {
+				throw new BeansException(
+					"Ambiguous mapping '" + path + "' for " + requestMethod
+						+ ": " + previous + " conflicts with " + handlerMethod
+				);
+			}
 		}
 	}
 
@@ -108,9 +123,19 @@ public class RequestMappingHandlerMapping
 	public HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
 		String path = request.getRequestURI()
 			.substring(request.getContextPath().length());
-		HandlerMethod handlerMethod = handlerMethods.get(path);
-		if (handlerMethod == null) {
+		String method = request.getMethod();
+		;
+		Map<RequestMethod, HandlerMethod> methodMap = handlerMethods.get(path);
+		if (methodMap == null) {
 			return null;
+		}
+		RequestMethod requestMethod = RequestMethod.converRequestMethod(method);
+		HandlerMethod handlerMethod = methodMap.get(requestMethod);
+		if (handlerMethod == null) {
+			throw new MethodNotAllowedException(
+				path,
+				methodMap.keySet().toArray(RequestMethod[]::new)
+			);
 		}
 		HandlerExecutionChain chain =
 			new HandlerExecutionChain(handlerMethod);

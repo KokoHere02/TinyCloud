@@ -1,11 +1,11 @@
 package org.springframework.context.annotation;
 
-import java.lang.annotation.Annotation;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
 import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
+import org.springframework.stereotype.Controller;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.stereotype.Component;
@@ -53,13 +53,21 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 	}
 
 	private String determineBeanName(BeanDefinition beanDefinition) {
-		Class<?> beanClass = beanDefinition.getBeanClass();
-		Component component = beanClass.getAnnotation(Component.class);
-		String value = component.value();
-		if (StringUtils.isNotBlank(value)) {
-			value = StringUtils.uncapitalize(beanClass.getSimpleName());
+		Class<?> type = beanDefinition.getBeanClass();
+
+		Controller controller = type.getAnnotation(Controller.class);
+		if (controller != null
+			&& StringUtils.isNotBlank(controller.value())) {
+			return controller.value();
 		}
-		return value;
+
+		Component component = type.getAnnotation(Component.class);
+		if (component != null
+			&& StringUtils.isNotBlank(component.value())) {
+			return component.value();
+		}
+
+		return StringUtils.uncapitalize(type.getSimpleName());
 	}
 
 }

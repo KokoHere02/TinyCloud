@@ -2,6 +2,7 @@ package org.springframework.context.annotation;
 
 import java.io.File;
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -85,15 +86,31 @@ public class ClassPathScanningCandidateComponentProvider {
 
 			try {
 				Class<?> clazz = Class.forName(className, false, Thread.currentThread().getContextClassLoader());
-				if (clazz.isAnnotationPresent(annotationClass)) {
+				if (!clazz.isInterface()
+					&& !clazz.isAnnotation()
+					&& !Modifier.isAbstract(clazz.getModifiers())
+					&& hasAnnotation(clazz, annotationClass)) {
 					result.add(clazz);
 				}
 			} catch (ClassNotFoundException e) {
-
+				throw new RuntimeException(e);
 			}
-
 		}
 
 	}
 
+	private boolean hasAnnotation(
+		Class<?> type,
+		Class<? extends Annotation> target
+	) {
+		if (type.isAnnotationPresent(target)) {
+			return true;
+		}
+		for (Annotation annotation : type.getDeclaredAnnotations()) {
+			if (annotation.annotationType().isAnnotationPresent(target)) {
+				return true;
+			}
+		}
+		return false;
+	}
 }

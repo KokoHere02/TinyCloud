@@ -3,14 +3,12 @@ package org.springframework.web.method;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.BeansException;
-import org.springframework.stereotype.ControllerAdvice;
 import org.springframework.web.annotations.ExceptionHandler;
 
 /**
@@ -21,7 +19,7 @@ public class ExceptionHandlerMethodResolver {
 
 	private final Map<Class<? extends Exception>, Method> mappings =
 		new HashMap<>();
-
+	private final ResponseStatusResolver responseStatusResolver = new ResponseStatusResolver();
 
 	public ExceptionHandlerMethodResolver(Class<?> controllerType) {
 		validateVisibility(controllerType);
@@ -35,6 +33,7 @@ public class ExceptionHandlerMethodResolver {
 			if (annotation == null) {
 				continue;
 			}
+			responseStatusResolver.validate(method, controllerType);
 
 			if (Modifier.isStatic(method.getModifiers())) {
 				throw new BeansException(

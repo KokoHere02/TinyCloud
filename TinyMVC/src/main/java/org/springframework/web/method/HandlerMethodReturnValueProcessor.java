@@ -15,6 +15,7 @@ import org.springframework.web.servlet.ModelAndView;
  */
 public class HandlerMethodReturnValueProcessor {
 
+	private final ResponseStatusResolver responseStatusResolver = new ResponseStatusResolver();
 	private final List<HandlerMethodReturnValueHandler> handlers =
 		List.of(
 			new RequestResponseBodyMethodProcessor(),
@@ -30,6 +31,16 @@ public class HandlerMethodReturnValueProcessor {
 	) throws Exception {
 		for (HandlerMethodReturnValueHandler handler : handlers) {
 			if (handler.supportsReturnType(method, controllerType)) {
+				if (response.isCommitted()) {
+					return null;
+				}
+				Integer status = responseStatusResolver.resolveStatus(method, controllerType);
+				if (status != null) {
+					response.setStatus(status);
+					if (status == 204) {
+						return null;
+					}
+				}
 				return handler.handleReturnValue(result, method, controllerType, request, response);
 			}
 		}

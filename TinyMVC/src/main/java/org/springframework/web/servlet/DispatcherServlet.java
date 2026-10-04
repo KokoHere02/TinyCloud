@@ -84,7 +84,6 @@ public class DispatcherServlet extends FrameworkServlet{
 			ModelAndView mv = handlerAdapter.handle(request, response, handler);
 			chain.applyPostHandle(request, response, mv);
 			if (mv != null) {
-//				render(mv, request, response);
 				ViewRenderer.render(mv, viewResolvers, request, response);
 			}
 		} catch (Exception e) {

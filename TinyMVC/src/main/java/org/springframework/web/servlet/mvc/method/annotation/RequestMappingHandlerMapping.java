@@ -32,6 +32,7 @@ import org.springframework.web.enums.RequestMethod;
 import org.springframework.web.matcher.PathPattern;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.RequestParamConverter;
+import org.springframework.web.method.ResponseStatusResolver;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -44,6 +45,7 @@ public class RequestMappingHandlerMapping
 
 	private ConfigurableListableBeanFactory beanFactory;
 	private ConfigurableApplicationContext applicationContext;
+	private final ResponseStatusResolver responseStatusResolver = new ResponseStatusResolver();
 	private final Map<String, Map<RequestMethod, HandlerMethod>> handlerMethods =
 		new LinkedHashMap<>();
 	private List<HandlerInterceptor> interceptors = List.of();
@@ -74,11 +76,14 @@ public class RequestMappingHandlerMapping
 				if (methodMapping == null) {
 					continue;
 				}
+
 				if (Modifier.isStatic(method.getModifiers())
 					|| method.isBridge()
 					|| method.isSynthetic()) {
 					continue;
 				}
+				responseStatusResolver.validate(method, beanClass);
+
 				String path = combinePath(prefix, methodMapping.value());
 				RequestMethod[] methoded = methodMapping.method();
 

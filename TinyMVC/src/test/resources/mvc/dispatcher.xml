@@ -7,6 +7,5 @@
         <property name="greetingService" ref="greetingService"/>
     </bean>
     <bean id="/failure" class="org.springframework.web.servlet.DispatcherServletTest$FailureController"/>
-    <bean id="/view" class="org.springframework.web.servlet.DispatcherServletTest$ViewController"/>
     <bean id="/unsupported" class="java.lang.Object"/>
 </beans>

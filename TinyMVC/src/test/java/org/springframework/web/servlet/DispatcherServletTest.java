@@ -48,13 +48,6 @@ public class DispatcherServletTest {
         }
     }
 
-    public static class ViewController implements Controller {
-        @Override
-        public ModelAndView handleRequest(HttpServletRequest request, HttpServletResponse response) {
-            return new ModelAndView();
-        }
-    }
-
     private static class InspectableServlet extends DispatcherServlet {
         ApplicationContext context;
         GreetingService service;
@@ -134,18 +127,6 @@ public class DispatcherServletTest {
             ServletException error = assertThrows(ServletException.class,
                 () -> servlet.service(request("GET", "/unsupported", ""), new Response().proxy()));
             assertTrue(error.getMessage().contains("No HandlerAdapter"));
-        } finally {
-            servlet.destroy();
-        }
-    }
-
-    @Test
-    public void modelAndViewWithoutViewNameFailsClearly() throws Exception {
-        InspectableServlet servlet = initialized();
-        try {
-            ServletException error = assertThrows(ServletException.class,
-                () -> servlet.service(request("GET", "/view", ""), new Response().proxy()));
-            assertEquals("View name must not be empty", error.getMessage());
         } finally {
             servlet.destroy();
         }

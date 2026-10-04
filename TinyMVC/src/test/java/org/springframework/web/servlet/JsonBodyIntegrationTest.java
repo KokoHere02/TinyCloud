@@ -5,7 +5,9 @@ import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -145,11 +147,18 @@ public class JsonBodyIntegrationTest {
     }
     private Exchange send(String path,String body,String contentType) throws Exception {
         Exchange exchange=new Exchange(body);
+        Map<String, Object> attributes = new HashMap<>();
         HttpServletRequest request=(HttpServletRequest)Proxy.newProxyInstance(getClass().getClassLoader(),
             new Class<?>[]{HttpServletRequest.class},(proxy,method,args)->switch(method.getName()) {
                 case "getMethod" -> "POST";
                 case "getRequestURI" -> "/app"+path;
                 case "getContextPath" -> "/app";
+                case "setAttribute" -> {
+                    if (args[1] == null) attributes.remove(args[0]);
+                    else attributes.put((String) args[0], args[1]);
+                    yield null;
+                }
+                case "getAttribute" -> attributes.get(args[0]);
                 case "getContentType" -> contentType;
                 case "getInputStream" -> exchange.inputStream;
                 case "getContentLength" -> -1;

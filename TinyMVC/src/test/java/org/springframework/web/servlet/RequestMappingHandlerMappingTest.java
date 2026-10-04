@@ -3,7 +3,9 @@ package org.springframework.web.servlet;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -76,11 +78,18 @@ public class RequestMappingHandlerMappingTest {
     }
 
     private HttpServletRequest request(String uri, String contextPath) {
+        Map<String, Object> attributes = new HashMap<>();
         return (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(),
             new Class<?>[] {HttpServletRequest.class}, (proxy, method, args) -> switch (method.getName()) {
                 case "getRequestURI" -> uri;
                 case "getMethod" -> "GET";
                 case "getContextPath" -> contextPath;
+                case "setAttribute" -> {
+                    if (args[1] == null) attributes.remove(args[0]);
+                    else attributes.put((String) args[0], args[1]);
+                    yield null;
+                }
+                case "getAttribute" -> attributes.get(args[0]);
                 default -> throw new AssertionError("Unexpected request call: " + method.getName());
             });
     }

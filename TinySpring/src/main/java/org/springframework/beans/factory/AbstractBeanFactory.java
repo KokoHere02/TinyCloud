@@ -2,8 +2,10 @@ package org.springframework.beans.factory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -26,7 +28,8 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
 
 	private final List<StringValueResolver> embeddedValueResolvers = new ArrayList<StringValueResolver>();
-
+	private final ThreadLocal<Set<String>> beansInCreation =
+		ThreadLocal.withInitial(LinkedHashSet::new);
 
 	@Override
 	public Object getBean(String name) throws BeansException {
@@ -37,8 +40,24 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 
 		BeanDefinition beanDefinition = getBeanDefinition(name);
-		Object object = createBean(name, beanDefinition);
-		return getObjectForBeanInstance(object, name);
+		Set<String> creating = beansInCreation.get();
+		if (!creating.add(name)) {
+			throw new BeansException(
+				"Unresolvable circular dependency: "
+					+ String.join(" -> ", creating)
+					+ " -> " + name
+			);
+		}
+		try {
+			Object object = createBean(name, beanDefinition);
+			return getObjectForBeanInstance(object, name);
+		} finally {
+			creating.remove(name);
+
+			if (creating.isEmpty()) {
+				beansInCreation.remove();
+			}
+		}
 	}
 
 	private Object getObjectForBeanInstance(Object beanInstance, String beanName) {

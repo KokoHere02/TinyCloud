@@ -59,7 +59,9 @@ public class RequestParamBindingTest {
         return exchange.request;
     }
     private ModelAndView invoke(String name, Map<String,String> parameters) throws Exception {
-        return adapter.handle(request(parameters), null, method(name));
+        MockMvcExchange exchange = new MockMvcExchange("/parameters");
+        exchange.parameters.putAll(parameters);
+        return adapter.handle(exchange.request, exchange.response, method(name));
     }
     private int calls() { return factory.getBean("controller", Controller.class).calls; }
 
@@ -178,7 +180,7 @@ public class RequestParamBindingTest {
     }
     @Test public void validArgumentsContinueThroughPostRenderAndCompletion() throws Exception {
         DispatchFixture servlet = new DispatchFixture("detail");
-        servlet.doDispatcher(request(Map.of("id","42")), null);
+        servlet.doDispatcher(request(Map.of("id","42")), new MockMvcExchange("/parameters").response);
         assertEquals(List.of("pre","post","render","after"), servlet.events);
         assertEquals(42L, servlet.rendered.getModel().get("id"));
         assertNull(servlet.completionFailure);

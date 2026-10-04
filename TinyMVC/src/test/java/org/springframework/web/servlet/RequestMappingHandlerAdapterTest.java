@@ -60,6 +60,11 @@ public class RequestMappingHandlerAdapterTest {
         return new HandlerMethod("controller", TestController.class.getMethod(name, parameters));
     }
 
+    private ModelAndView invokeHandler(Object handler) throws Exception {
+        MockMvcExchange exchange = new MockMvcExchange("/adapter");
+        return adapter.handle(exchange.request, exchange.response, handler);
+    }
+
     private TestController controller() { return factory.getBean("controller", TestController.class); }
 
     @Test public void supportsOnlyHandlerMethod() throws Exception {
@@ -71,39 +76,39 @@ public class RequestMappingHandlerAdapterTest {
 
     @Test public void unsupportedHandlerFailsClearly() {
         ServletException failure = assertThrows(ServletException.class,
-            () -> adapter.handle(new MockMvcExchange("/adapter").request, null, "invalid"));
+            () -> invokeHandler("invalid"));
         assertTrue(failure.getMessage().contains("Unsupported handler"));
     }
 
     @Test public void modelAndViewIsReturnedUnchangedAndInvokedExactlyOnce() throws Exception {
         TestController controller = controller();
-        ModelAndView result = adapter.handle(new MockMvcExchange("/adapter").request, null, method("model"));
+        ModelAndView result = invokeHandler(method("model"));
         assertSame(controller.view, result);
         assertEquals("Alice", result.getModel().get("username"));
         assertEquals(1, controller.calls);
     }
 
     @Test public void stringBecomesLogicalViewName() throws Exception {
-        ModelAndView result = adapter.handle(new MockMvcExchange("/adapter").request, null, method("name"));
+        ModelAndView result = invokeHandler(method("name"));
         assertEquals("user/detail", result.getViewName());
         assertTrue(result.getModel().isEmpty());
         assertEquals(1, controller().calls);
     }
 
     @Test public void nullResultSkipsRendering() throws Exception {
-        assertNull(adapter.handle(new MockMvcExchange("/adapter").request, null, method("empty")));
+        assertNull(invokeHandler(method("empty")));
         assertEquals(1, controller().calls);
     }
 
     @Test public void voidResultSkipsRendering() throws Exception {
-        assertNull(adapter.handle(new MockMvcExchange("/adapter").request, null, method("completed")));
+        assertNull(invokeHandler(method("completed")));
         assertEquals(1, controller().calls);
     }
 
     @Test public void parametersWithoutResolverAreRejectedBeforeBeanLookupOrMethodExecution() throws Exception {
         // This bean does not exist: argument validation must happen before bean lookup.
         HandlerMethod handler = new HandlerMethod("absent", TestController.class.getMethod("parameter", String.class));
-        ServletException failure = assertThrows(ServletException.class, () -> adapter.handle(new MockMvcExchange("/adapter").request, null, handler));
+        ServletException failure = assertThrows(ServletException.class, () -> invokeHandler(handler));
         assertTrue(failure.getMessage().contains("No argument resolver"));
         assertTrue(failure.getMessage().contains("parameter"));
         assertEquals(0, controller().calls);
@@ -111,7 +116,7 @@ public class RequestMappingHandlerAdapterTest {
 
     @Test public void unsupportedReturnTypeReportsMethodAndActualType() throws Exception {
         ServletException failure = assertThrows(ServletException.class,
-            () -> adapter.handle(new MockMvcExchange("/adapter").request, null, method("unsupported")));
+            () -> invokeHandler(method("unsupported")));
         assertTrue(failure.getMessage().contains("java.lang.Integer"));
         assertTrue(failure.getMessage().contains("unsupported()"));
         assertEquals(1, controller().calls);
@@ -119,27 +124,27 @@ public class RequestMappingHandlerAdapterTest {
 
     @Test public void checkedExceptionIsUnwrappedWithoutLosingIdentity() throws Exception {
         assertSame(controller().checked, assertThrows(IOException.class,
-            () -> adapter.handle(new MockMvcExchange("/adapter").request, null, method("checkedFailure"))));
+            () -> invokeHandler(method("checkedFailure"))));
         assertEquals(1, controller().calls);
     }
 
     @Test public void runtimeExceptionIsUnwrappedWithoutLosingIdentity() throws Exception {
         assertSame(controller().runtime, assertThrows(IllegalStateException.class,
-            () -> adapter.handle(new MockMvcExchange("/adapter").request, null, method("runtimeFailure"))));
+            () -> invokeHandler(method("runtimeFailure"))));
         assertEquals(1, controller().calls);
     }
 
     @Test public void errorIsUnwrappedWithoutLosingIdentity() throws Exception {
         assertSame(controller().error, assertThrows(AssertionError.class,
-            () -> adapter.handle(new MockMvcExchange("/adapter").request, null, method("errorFailure"))));
+            () -> invokeHandler(method("errorFailure"))));
         assertEquals(1, controller().calls);
     }
 
     @Test public void prototypeControllerIsObtainedFromFactoryForEveryInvocation() throws Exception {
         factory.getBeanDefinition("controller").setScope(BeanDefinition.SCOPE_PROTOTYPE);
         HandlerMethod handler = method("identity");
-        TestController first = (TestController) adapter.handle(new MockMvcExchange("/adapter").request, null, handler).getModel().get("instance");
-        TestController second = (TestController) adapter.handle(new MockMvcExchange("/adapter").request, null, handler).getModel().get("instance");
+        TestController first = (TestController) invokeHandler(handler).getModel().get("instance");
+        TestController second = (TestController) invokeHandler(handler).getModel().get("instance");
         assertNotSame(first, second);
         assertEquals(1, first.calls);
         assertEquals(1, second.calls);
@@ -161,7 +166,7 @@ public class RequestMappingHandlerAdapterTest {
         HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(
             HttpServletResponse.class.getClassLoader(), new Class<?>[] {HttpServletResponse.class},
             (proxy, method, args) -> {
-                if (method.getName().equals("containsHeader")) return false;
+                if (method.getName().equals("containsHeader") || method.getName().equals("isCommitted")) return false;
                 throw new AssertionError("Unexpected response call: " + method.getName());
             });
         HttpServletRequest request = (HttpServletRequest) Proxy.newProxyInstance(

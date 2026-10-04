@@ -1,6 +1,8 @@
 package org.springframework.web.method;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.stereotype.ControllerAdvice;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.view.ViewRenderer.ViewRenderer;
 import org.springframework.web.servlet.view.ViewResolver;
@@ -31,6 +34,7 @@ public class ExceptionHandlerExceptionResolver
 
 	private ConfigurableListableBeanFactory beanFactory;
 	private ApplicationContext applicationContext;
+	private List<AdviceEntry> adviceEntries = new ArrayList<>();
 
 	private final Map<Class<?>, ExceptionHandlerMethodResolver> mappings =
 		new HashMap<>();
@@ -60,8 +64,32 @@ public class ExceptionHandlerExceptionResolver
 					type,
 					ExceptionHandlerMethodResolver::new
 				);
+			} else if (type.isAnnotationPresent(ControllerAdvice.class)) {
+				ControllerAdvice controllerAdvice = type.getAnnotation(ControllerAdvice.class);
+				ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(type);
+				int order = controllerAdvice.order();
+				AdviceEntry adviceEntry = new AdviceEntry(beanName, order, resolver);
+				addAdviceEntriesByOrder(adviceEntry);
 			}
 		}
+	}
+
+	private void addAdviceEntriesByOrder(AdviceEntry adviceEntry) {
+		int index = 0;
+
+		while (index < adviceEntries.size()) {
+			AdviceEntry current = adviceEntries.get(index);
+			if (adviceEntry.order() < current.order()) {
+				break;
+			}
+			if (adviceEntry.order() == current.order()
+				&& adviceEntry.beanName.compareTo(current.beanName) < 0) {
+				break;
+			}
+			index++;
+		}
+
+		adviceEntries.add(index, adviceEntry);
 	}
 
 	@Override
@@ -80,26 +108,22 @@ public class ExceptionHandlerExceptionResolver
 		if (response.isCommitted()) {
 			return false;
 		}
-		if (!(handler instanceof HandlerMethod handlerMethod)) {
+		ExceptionHandlerMatch match =
+			findExceptionHandler(handler, exception);
+		if (match == null) {
 			return false;
 		}
-		Class<?> controllerType = beanFactory
-			.getBeanDefinition(handlerMethod.getBeanName())
-			.getBeanClass();
-		ExceptionHandlerMethodResolver resolver =
-			mappings.get(controllerType);
-		if (resolver == null) {
-			return false;
+		Object target;
+		if (match.local()) {
+			target = getController(request, (HandlerMethod) handler);
+		} else {
+			target = beanFactory.getBean(match.beanName());
 		}
-		Method exceptionMethod = resolver.resolveMethod(exception);
-		if (exceptionMethod == null) {
-			return false;
-		}
-		Object controller = getController(request, handlerMethod);
 		response.resetBuffer();
+
 		Object result = invoker.invoke(
-			controller,
-			exceptionMethod,
+			target,
+			match.method(),
 			exception,
 			request,
 			response
@@ -107,8 +131,8 @@ public class ExceptionHandlerExceptionResolver
 
 		ModelAndView mv = returnValueProcessor.process(
 			result,
-			exceptionMethod,
-			controllerType,
+			match.method,
+			match.beanType,
 			request,
 			response
 		);
@@ -125,6 +149,47 @@ public class ExceptionHandlerExceptionResolver
 		return true;
 	}
 
+	private ExceptionHandlerMatch findExceptionHandler(
+		Object handler,
+		Exception exception
+	) {
+		if (handler instanceof HandlerMethod handlerMethod) {
+			Class<?> controllerType = beanFactory.getBeanDefinition(
+				handlerMethod.getBeanName())
+				.getBeanClass();
+			ExceptionHandlerMethodResolver resolver = mappings.get(controllerType);
+			if (resolver != null) {
+				Method method = resolver.resolveMethod(exception);
+				if (method != null) {
+					return new ExceptionHandlerMatch(
+						handlerMethod.getBeanName(),
+						controllerType,
+						method,
+						true
+					);
+				}
+			}
+		}
+		for (AdviceEntry advice : adviceEntries) {
+			Method method =
+				advice.methodResolver().resolveMethod(exception);
+			if (method == null) {
+				continue;
+			}
+
+			Class<?> adviceType = beanFactory
+				.getBeanDefinition(advice.beanName())
+				.getBeanClass();
+			return new ExceptionHandlerMatch(
+				advice.beanName(),
+				adviceType,
+				method,
+				false
+			);
+		}
+		return null;
+	}
+
 	private Object getController(
 		HttpServletRequest request,
 		HandlerMethod handlerMethod
@@ -138,6 +203,21 @@ public class ExceptionHandlerExceptionResolver
 			return invocation.controller();
 		}
 		return beanFactory.getBean(handlerMethod.getBeanName());
+	}
+
+	private record AdviceEntry(
+		String beanName,
+		int order,
+		ExceptionHandlerMethodResolver methodResolver
+	) {
+	}
+
+	private record ExceptionHandlerMatch (
+		String beanName,
+		Class<?> beanType,
+		Method method,
+		boolean local
+	) {
 	}
 
 }

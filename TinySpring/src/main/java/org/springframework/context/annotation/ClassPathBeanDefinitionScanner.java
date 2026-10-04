@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.ControllerAdvice;
 
 /**
  * @author hch
@@ -54,6 +55,12 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 
 	private String determineBeanName(BeanDefinition beanDefinition) {
 		Class<?> type = beanDefinition.getBeanClass();
+		ControllerAdvice advice =
+			type.getAnnotation(ControllerAdvice.class);
+
+		if (advice != null && StringUtils.isNotBlank(advice.value())) {
+			return advice.value();
+		}
 
 		Controller controller = type.getAnnotation(Controller.class);
 		if (controller != null

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+    <bean id="exceptionResolver" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+    <bean id="users" class="org.springframework.web.servlet.PathVariableBindingTest$Users"/>
+    <bean id="teamUsers" class="org.springframework.web.servlet.PathVariableBindingTest$TeamUsers"/>
+</beans>

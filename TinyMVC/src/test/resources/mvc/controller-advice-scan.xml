@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:context="http://www.springframework.org/schema/context">
+    <context:component-scan base-package="org.springframework.testfixture.mvc.advicescan"/>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+    <bean id="defaultExceptionResolver" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+    <bean id="annotationExceptionResolver" class="org.springframework.web.method.ExceptionHandlerExceptionResolver"/>
+    <bean id="views" class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+        <property name="prefix" value="/WEB-INF/views/"/>
+        <property name="suffix" value=".jsp"/>
+    </bean>
+</beans>

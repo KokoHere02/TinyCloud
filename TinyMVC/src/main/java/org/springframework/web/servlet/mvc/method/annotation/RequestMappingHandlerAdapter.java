@@ -13,6 +13,7 @@ import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.HandlerMethodReturnValueHandler;
+import org.springframework.web.method.HandlerMethodReturnValueProcessor;
 import org.springframework.web.method.InvocableHandlerMethod;
 import org.springframework.web.method.ModelAndViewReturnValueHandler;
 import org.springframework.web.method.PathVariableMethodArgumentResolver;
@@ -28,6 +29,8 @@ import org.springframework.web.servlet.ModelAndView;
 public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactoryAware {
 
 	private ConfigurableListableBeanFactory beanFactory;
+	private final HandlerMethodReturnValueProcessor returnValueProcessor =
+		new HandlerMethodReturnValueProcessor();
 
 	private final InvocableHandlerMethod invocableHandlerMethod =
 		new InvocableHandlerMethod(
@@ -69,18 +72,8 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 			.getBeanClass();
 
 
-		for (HandlerMethodReturnValueHandler returnValueHandler : returnValueHandlers) {
-			if (returnValueHandler.supportsReturnType(method, controllerType)) {
-				return returnValueHandler.handleReturnValue(
-					result, method, controllerType, request, response
-				);
-			}
-		}
-
-		throw new ServletException(
-			"Unsupported controller return type: "
-				+ result.getClass().getName()
-				+ ", method: " + method.toGenericString()
+		return returnValueProcessor.process(
+			result, method, controllerType, request, response
 		);
 
 	}

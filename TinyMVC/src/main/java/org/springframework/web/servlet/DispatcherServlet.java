@@ -1,6 +1,7 @@
 package org.springframework.web.servlet;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.NoHandlerFoundException;
 import org.springframework.web.enums.RequestMethod;
 import org.springframework.web.method.HandlerExceptionResolver;
 import org.springframework.web.servlet.view.View;
+import org.springframework.web.servlet.view.ViewRenderer.ViewRenderer;
 import org.springframework.web.servlet.view.ViewResolver;
 
 /**
@@ -46,9 +48,12 @@ public class DispatcherServlet extends FrameworkServlet{
 			context.getBeansOfType(ViewResolver.class).values()
 		);
 
-		resolvers = List.copyOf(
-			context.getBeansOfType(HandlerExceptionResolver.class).values()
-		);
+		resolvers = context
+			.getBeansOfType(HandlerExceptionResolver.class)
+			.values()
+			.stream()
+			.sorted(Comparator.comparingInt(HandlerExceptionResolver::getOrder))
+			.toList();
 
 		if (handlerMappings.isEmpty() || handlerAdapters.isEmpty()) {
 			throw new ServletException(
@@ -79,13 +84,20 @@ public class DispatcherServlet extends FrameworkServlet{
 			ModelAndView mv = handlerAdapter.handle(request, response, handler);
 			chain.applyPostHandle(request, response, mv);
 			if (mv != null) {
-				render(mv, request, response);
+//				render(mv, request, response);
+				ViewRenderer.render(mv, viewResolvers, request, response);
 			}
 		} catch (Exception e) {
 			failure = e;
-			if (!processException(request, response, handler, e)) {
-				throw e;
+			try {
+				if (!processException(request, response, handler, e)) {
+					throw e;
+				}
+			} catch (Exception processingFailure) {
+				failure = processingFailure;
+				throw processingFailure;
 			}
+
 		} catch (Throwable e) {
 			ServletException wrapped =
 				new ServletException("Handler dispatch failed", e);
@@ -104,11 +116,26 @@ public class DispatcherServlet extends FrameworkServlet{
 		Object handler,
 		Exception exception
 	) throws Exception {
+		Exception current = exception;
+
 		for (HandlerExceptionResolver resolver : resolvers) {
-			if (resolver.resolveException(
-				request, response, handler, exception)) {
-				return true;
+			if (response.isCommitted()) {
+				break;
 			}
+			try {
+				if (resolver.resolveException(
+					request, response, handler, current)) {
+					return true;
+				}
+			} catch (Exception resolverFailure) {
+				if (resolverFailure != current) {
+					resolverFailure.addSuppressed(current);
+				}
+				current = resolverFailure;
+			}
+		}
+		if (current != exception) {
+			throw current;
 		}
 		return false;
 	}

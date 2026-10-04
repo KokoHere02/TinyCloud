@@ -61,7 +61,6 @@ public class RequestResponseBodyMethodProcessor
 			}
 		}
 
-
 		return value;
 	}
 

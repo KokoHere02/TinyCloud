@@ -67,4 +67,9 @@ public class DefaultHandlerExceptionResolver implements HandlerExceptionResolver
 		}
 	}
 
+	@Override
+	public int getOrder() {
+		return Integer.MAX_VALUE;
+	}
+
 }

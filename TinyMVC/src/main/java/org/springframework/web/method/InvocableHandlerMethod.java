@@ -18,6 +18,8 @@ import org.springframework.beans.factory.BeanFactory;
 public class InvocableHandlerMethod {
 
 	private final List<HandlerMethodArgumentResolver> resolvers;
+	public static final String CONTROLLER_ATTRIBUTE =
+		InvocableHandlerMethod.class.getName() + ".controller";
 
 	public InvocableHandlerMethod(List<HandlerMethodArgumentResolver> resolvers) {
 		this.resolvers = List.copyOf(resolvers);
@@ -29,6 +31,7 @@ public class InvocableHandlerMethod {
 		HttpServletRequest request,
 		HttpServletResponse response
 	) throws Exception {
+		request.setAttribute(CONTROLLER_ATTRIBUTE, null);
 		Method method = handlerMethod.getMethod();
 		Parameter[] parameters = method.getParameters();
 		Object[] arguments = new Object[parameters.length];
@@ -38,6 +41,10 @@ public class InvocableHandlerMethod {
 			);
 		}
 		Object controller = beanFactory.getBean(handlerMethod.getBeanName());
+		request.setAttribute(
+			CONTROLLER_ATTRIBUTE,
+			new ControllerInvocation(handlerMethod, controller)
+		);
 		try {
 			return method.invoke(controller,arguments);
 		} catch (InvocationTargetException e) {
@@ -72,6 +79,10 @@ public class InvocableHandlerMethod {
 			+ " in " + parameter.getDeclaringExecutable());
 	}
 
-
+	public record ControllerInvocation(
+		HandlerMethod handler,
+		Object controller
+	) {
+	}
 
 }

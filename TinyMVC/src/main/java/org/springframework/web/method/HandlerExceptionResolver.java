@@ -16,4 +16,8 @@ public interface HandlerExceptionResolver {
 		Exception exception
 	) throws Exception;
 
+	default int getOrder() {
+		return 0;
+	}
+
 }

@@ -17,6 +17,7 @@ public class InternalResourceView implements View {
 	public InternalResourceView(String url) {
 		this.url = url;
 	}
+
 	@Override
 	public void render(
 		Map<String, ?> model,

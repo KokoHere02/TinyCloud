@@ -65,7 +65,8 @@ public class AutowiredAnnotationBeanPostProcessor implements InstantiationAwareB
 					dependentBean = beanFactory.getBean(fieldType);
 				}
 				try {
-					BeanUtils.setProperty(bean, field.getName(), dependentBean);
+					field.setAccessible(true);
+					field.set(bean, dependentBean);
 				} catch (Exception e) {
 					throw new BeansException("BeanUtils copy Exception", e);
 				}

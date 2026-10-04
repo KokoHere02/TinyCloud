@@ -11,11 +11,11 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
-import org.springframework.web.annotations.ResponseBody;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.HandlerMethodReturnValueHandler;
 import org.springframework.web.method.InvocableHandlerMethod;
 import org.springframework.web.method.ModelAndViewReturnValueHandler;
+import org.springframework.web.method.PathVariableMethodArgumentResolver;
 import org.springframework.web.method.RequestParamMethodArgumentResolver;
 import org.springframework.web.method.RequestResponseBodyMethodProcessor;
 import org.springframework.web.servlet.HandlerAdapter;
@@ -31,11 +31,18 @@ public class RequestMappingHandlerAdapter implements HandlerAdapter, BeanFactory
 
 	private final InvocableHandlerMethod invocableHandlerMethod =
 		new InvocableHandlerMethod(
-			List.of(new RequestParamMethodArgumentResolver(), new RequestResponseBodyMethodProcessor())
+			List.of(
+				new RequestParamMethodArgumentResolver(),
+				new RequestResponseBodyMethodProcessor(),
+				new PathVariableMethodArgumentResolver()
+			)
 		);
 
 	private final List<HandlerMethodReturnValueHandler> returnValueHandlers =
-		List.of(new RequestResponseBodyMethodProcessor(), new ModelAndViewReturnValueHandler());
+		List.of(
+			new RequestResponseBodyMethodProcessor(),
+			new ModelAndViewReturnValueHandler()
+		);
 
 	@Override
 	public void setBeanFactory(BeanFactory beanFactory) throws BeansException {

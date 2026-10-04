@@ -2,10 +2,14 @@ package org.springframework.web.servlet.mvc.method.annotation;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -19,10 +23,15 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.HandlerInterceptor;
+import org.springframework.web.annotations.PathVariable;
+import org.springframework.web.annotations.RequestBody;
 import org.springframework.web.annotations.RequestMapping;
+import org.springframework.web.annotations.RequestParam;
 import org.springframework.web.bind.MethodNotAllowedException;
 import org.springframework.web.enums.RequestMethod;
+import org.springframework.web.matcher.PathPattern;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.RequestParamConverter;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -38,6 +47,12 @@ public class RequestMappingHandlerMapping
 	private final Map<String, Map<RequestMethod, HandlerMethod>> handlerMethods =
 		new LinkedHashMap<>();
 	private List<HandlerInterceptor> interceptors = List.of();
+
+	private final Map<String, PathPattern> pathPatterns =
+		new LinkedHashMap<>();
+
+	private final RequestParamConverter converter =
+		new RequestParamConverter();
 
 	public void setInterceptors(List<HandlerInterceptor> interceptors) {
 		this.interceptors = List.copyOf(interceptors);
@@ -90,20 +105,70 @@ public class RequestMappingHandlerMapping
 		HandlerMethod handlerMethod,
 		RequestMethod[] requestMethods
 	) {
+		PathPattern pattern = new PathPattern(path);
+
+		validatePathVariables(pattern, handlerMethod.getMethod());
 
 		RequestMethod[] methods = requestMethods.length == 0
 			? RequestMethod.values()
 			: requestMethods;
+		for (Map.Entry<String, PathPattern> entry : pathPatterns.entrySet()) {
+			if (!entry.getValue().getStructure()
+				.equals(pattern.getStructure())) {
+				continue;
+			}
+
+			Map<RequestMethod, HandlerMethod> registered =
+				handlerMethods.get(entry.getKey());
+
+			for (RequestMethod method : methods) {
+				HandlerMethod previous = registered.get(method);
+
+				if (previous != null) {
+					throw new BeansException(
+						"Ambiguous mapping '" + path + "' for " + method
+							+ ": " + previous
+							+ " conflicts with " + handlerMethod
+					);
+				}
+			}
+
+		}
+
 		Map<RequestMethod, HandlerMethod> methodMap =
 			handlerMethods.computeIfAbsent(path, key -> new HashMap<>());
-		for (RequestMethod requestMethod : methods) {
-			HandlerMethod previous =
-				methodMap.putIfAbsent(requestMethod, handlerMethod);
+		for (RequestMethod method : methods) {
+			methodMap.put(method, handlerMethod);
+		}
+		pathPatterns.putIfAbsent(path, pattern);
+	}
 
-			if (previous != null) {
+	private void validatePathVariables(PathPattern pattern, Method method) {
+		for (Parameter parameter : method.getParameters()) {
+			PathVariable annotation =
+				parameter.getAnnotation(PathVariable.class);
+			if (annotation == null) {
+				continue;
+			}
+			String name = annotation.value();
+			if (name.isBlank() || !pattern.hasVariable(name)) {
 				throw new BeansException(
-					"Ambiguous mapping '" + path + "' for " + requestMethod
-						+ ": " + previous + " conflicts with " + handlerMethod
+					"Invalid @PathVariable '" + name
+						+ "' in " + method.toGenericString()
+				);
+			}
+
+			if (!converter.supports(parameter.getType())) {
+				throw new BeansException(
+					"Unsupported @PathVariable type: "
+						+ parameter.getType().getName()
+						+ " in " + method.toGenericString()
+				);
+			}
+			if (parameter.isAnnotationPresent(RequestParam.class)
+				|| parameter.isAnnotationPresent(RequestBody.class)) {
+				throw new BeansException(
+					"Conflicting parameter annotations: " + parameter
 				);
 			}
 		}
@@ -123,31 +188,88 @@ public class RequestMappingHandlerMapping
 	public HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
 		String path = request.getRequestURI()
 			.substring(request.getContextPath().length());
+
 		String method = request.getMethod();
-		;
-		Map<RequestMethod, HandlerMethod> methodMap = handlerMethods.get(path);
-		if (methodMap == null) {
-			return null;
-		}
+
 		RequestMethod requestMethod = RequestMethod.converRequestMethod(method);
-		HandlerMethod handlerMethod = methodMap.get(requestMethod);
-		if (handlerMethod == null) {
+
+		Set<RequestMethod> allowedMethods =
+			EnumSet.noneOf(RequestMethod.class);
+
+		List<Match> candidates = new ArrayList<>();
+		for (Map.Entry<String, PathPattern> entry : pathPatterns.entrySet()) {
+			PathPattern pattern = entry.getValue();
+			Map<String, String> variables =
+				pattern.matchAndExtract(path);
+
+			if (variables == null) {
+				continue;
+			}
+
+			Map<RequestMethod, HandlerMethod> methodMap =
+				handlerMethods.get(entry.getKey());
+			allowedMethods.addAll(methodMap.keySet());
+			HandlerMethod handler = methodMap.get(requestMethod);
+			if (handler != null) {
+				candidates.add(new Match(
+					handler,
+					variables,
+					pattern.getLiteralCount()
+				));
+			}
+		}
+
+		if (candidates.isEmpty()) {
+			if (allowedMethods.isEmpty()) {
+				// 没有任何路径匹配，由 DispatcherServlet 返回 404
+				return null;
+			}
 			throw new MethodNotAllowedException(
 				path,
-				methodMap.keySet().toArray(RequestMethod[]::new)
+				allowedMethods.toArray(RequestMethod[]::new)
 			);
 		}
+		int highestScore = candidates.stream()
+			.mapToInt(Match::literalCount)
+			.max()
+			.orElseThrow();
+
+		List<Match> bestMatches = candidates.stream()
+			.filter(match -> match.literalCount() == highestScore)
+			.toList();
+
+		if (bestMatches.size() != 1) {
+			throw new IllegalStateException(
+				"Ambiguous handler methods for path: " + path
+			);
+		}
+		Match selected = bestMatches.get(0);
+
+		// 只有最终选中的映射才写入变量
+		request.setAttribute(
+			HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE,
+			selected.variables()
+		);
+
 		HandlerExecutionChain chain =
-			new HandlerExecutionChain(handlerMethod);
+			new HandlerExecutionChain(selected.handler());
 		for (HandlerInterceptor interceptor : interceptors) {
 			chain.addInterceptor(interceptor);
 		}
 		return chain;
+
 	}
 
 	@Override
 	public void setBeanFactory(BeanFactory beanFactory) throws BeansException {
 		this.beanFactory = (ConfigurableListableBeanFactory) beanFactory;
+	}
+
+	private record Match(
+		HandlerMethod handler,
+		Map<String, String> variables,
+		int literalCount
+	) {
 	}
 
 }

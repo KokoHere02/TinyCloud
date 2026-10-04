@@ -1,5 +1,6 @@
 package org.springframework.beans.factory.annotation;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 
 import org.apache.commons.beanutils.BeanUtils;
@@ -74,6 +75,31 @@ public class AutowiredAnnotationBeanPostProcessor implements InstantiationAwareB
 		}
 
 		return pvs;
+	}
+
+	@Override
+	public Constructor<?>[] determineCandidateConstructors(Class<?> beanClass, String beanName) throws BeansException {
+		Constructor<?>[] constructors = beanClass.getDeclaredConstructors();
+		Constructor<?> selected = null;
+		for (Constructor<?> constructor : constructors) {
+			if (!constructor.isAnnotationPresent(Autowired.class)) {
+				continue;
+			}
+			if (selected != null) {
+				throw new BeansException(
+					"Multiple @Autowired constructors: " + beanName
+				);
+			}
+
+			selected = constructor;
+		}
+		if (selected != null) {
+			return new Constructor<?>[]{selected};
+		}
+		if (constructors.length == 1) {
+			return constructors;
+		}
+		return null;
 	}
 
 	@Override

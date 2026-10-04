@@ -1,5 +1,7 @@
 package org.springframework.beans.factory.support;
 
+import java.lang.reflect.Constructor;
+
 import net.sf.cglib.proxy.Enhancer;
 import net.sf.cglib.proxy.MethodInterceptor;
 
@@ -18,6 +20,18 @@ public class CglibSubclassingInstantiationStrategy implements InstantiationStrat
 		enhancer.setSuperclass(beanDefinition.getBeanClass());
 		enhancer.setCallback((MethodInterceptor) (obj, method, argsTemp, proxy) -> proxy.invokeSuper(obj, argsTemp));
 		return enhancer.create();
+	}
+
+	@Override
+	public Object instantiation(
+		BeanDefinition beanDefinition,
+		Constructor<?> constructor,
+		Object[] arguments
+	) throws BeansException {
+		Enhancer enhancer = new Enhancer();
+		enhancer.setSuperclass(beanDefinition.getBeanClass());
+		enhancer.setCallback((MethodInterceptor) (obj, method, argsTemp, proxy) -> proxy.invokeSuper(obj, argsTemp));
+		return enhancer.create(constructor.getParameterTypes(), arguments);
 	}
 
 }

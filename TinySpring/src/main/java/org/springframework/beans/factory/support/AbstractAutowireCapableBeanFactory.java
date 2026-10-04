@@ -1,9 +1,9 @@
 package org.springframework.beans.factory.support;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.HashMap;
-import java.util.Map;
+import java.lang.reflect.Parameter;
 
 import org.apache.commons.beanutils.BeanUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -16,6 +16,7 @@ import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.ObjectFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.AbstractBeanFactory;
@@ -41,6 +42,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 		if (bean != null) {
 			return bean;
 		}
+
 		bean = doCreateBean(name, beanDefinition);
 		return bean;
 	}
@@ -48,7 +50,7 @@ public abstract class AbstractAutowireCapableBeanFactory
 	private Object doCreateBean(String name, BeanDefinition beanDefinition) {
 		Object bean;
 		try {
-			bean = createBeanInstance(beanDefinition);
+			bean = createBeanInstance(beanDefinition, name);
 
 			if (beanDefinition.isSingleton()) {
 				Object finalBean = bean;
@@ -123,8 +125,42 @@ public abstract class AbstractAutowireCapableBeanFactory
 		return true;
 	}
 
-	private Object createBeanInstance(BeanDefinition beanDefinition) {
-		return instantiationStrategy.instantiation(beanDefinition);
+	private Object createBeanInstance(BeanDefinition beanDefinition, String name) {
+
+		Constructor<?> selected = null;
+
+		for (BeanPostProcessor processor : getBeanPostProcessors()) {
+			if (processor instanceof InstantiationAwareBeanPostProcessor aware) {
+				Constructor<?>[] candidates =
+					aware.determineCandidateConstructors(beanDefinition.getBeanClass(), name);
+
+				if (candidates != null && candidates.length > 0) {
+					selected = candidates[0];
+					break;
+				}
+			}
+		}
+		if (selected == null) {
+			return instantiationStrategy.instantiation(beanDefinition);
+		}
+
+		Parameter[] parameters = selected.getParameters();
+		Object[] arguments = new Object[parameters.length];
+		for (int i = 0; i < parameters.length; i++) {
+			Parameter parameter = parameters[i];
+
+			Qualifier qualifier = parameter.getAnnotation(Qualifier.class);
+
+			arguments[i] = qualifier != null
+				? getBean(qualifier.value(), parameter.getType())
+				: getBean(parameter.getType());
+		}
+
+		return instantiationStrategy.instantiation(
+			beanDefinition,
+			selected,
+			arguments
+		);
 	}
 
 	protected Object resolveBeforeInstantiation(String beanName, BeanDefinition beanDefinition) {

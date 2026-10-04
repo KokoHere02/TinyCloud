@@ -1,5 +1,7 @@
 package org.springframework.beans.factory.config;
 
+import java.lang.reflect.Constructor;
+
 import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyValues;
 
@@ -17,5 +19,11 @@ public interface InstantiationAwareBeanPostProcessor extends BeanPostProcessor {
 
 	default Object getEarlyBeanReference(Object bean, String beanName) {
 		return bean;
+	}
+
+	default Constructor<?>[] determineCandidateConstructors(
+		Class<?> beanClass,
+		String beanName) throws BeansException {
+		return null;
 	}
 }

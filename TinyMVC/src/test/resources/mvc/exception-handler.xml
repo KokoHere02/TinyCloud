@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="defaultExceptionResolver" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+    <bean id="annotationExceptionResolver" class="org.springframework.web.method.ExceptionHandlerExceptionResolver"/>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+    <bean id="jsonController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$JsonController"/>
+    <bean id="prototypeController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$PrototypeController" scope="prototype"/>
+    <bean id="viewController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$ViewController"/>
+    <bean id="bindingController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$BindingController"/>
+    <bean id="unhandledController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$UnhandledController"/>
+    <bean id="failingController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$FailingHandlerController"/>
+    <bean id="emptyController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$EmptyController"/>
+    <bean id="classBodyController" class="org.springframework.web.servlet.ExceptionHandlerIntegrationTest$ClassBodyController"/>
+    <bean id="views" class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+        <property name="prefix" value="/WEB-INF/views/"/>
+        <property name="suffix" value=".jsp"/>
+    </bean>
+</beans>

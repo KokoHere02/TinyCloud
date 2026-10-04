@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="resolver" class="org.springframework.web.method.ExceptionHandlerExceptionResolver"/>
+    <bean id="controller" class="org.springframework.web.servlet.ExceptionHandlerMethodTest$Duplicate"/>
+</beans>

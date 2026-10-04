@@ -10,12 +10,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.web.HandlerInterceptor;
 import org.springframework.web.annotations.RequestParam;
 import org.springframework.web.bind.RequestParameterException;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.RequestParamConverter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import org.springframework.web.servlet.view.ViewResolver;
 import static org.junit.Assert.*;
 
 public class RequestParamBindingTest {
@@ -52,11 +54,9 @@ public class RequestParamBindingTest {
         throw new AssertionError(name);
     }
     private HttpServletRequest request(Map<String,String> parameters) {
-        return (HttpServletRequest) Proxy.newProxyInstance(HttpServletRequest.class.getClassLoader(),
-            new Class<?>[]{HttpServletRequest.class}, (proxy, method, args) -> {
-                if (method.getName().equals("getParameter")) return parameters.get(args[0]);
-                throw new AssertionError(method.getName());
-            });
+        MockMvcExchange exchange = new MockMvcExchange("/parameters");
+        exchange.parameters.putAll(parameters);
+        return exchange.request;
     }
     private ModelAndView invoke(String name, Map<String,String> parameters) throws Exception {
         return adapter.handle(request(parameters), null, method(name));
@@ -123,8 +123,25 @@ public class RequestParamBindingTest {
         Exception completionFailure;
         ModelAndView rendered;
         final HandlerMethod handler;
-        DispatchFixture(String name) { handler = method(name); }
-        @Override protected HandlerExecutionChain getHandler(HttpServletRequest request) {
+        DispatchFixture(String name) throws ServletException {
+            handler = method(name);
+            HandlerMapping mapping = request -> chain();
+            ViewResolver views = viewName -> (model, request, response) -> {
+                events.add("render");
+                rendered = new ModelAndView(viewName);
+                model.forEach(rendered::addObject);
+            };
+            ApplicationContext context = (ApplicationContext) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ApplicationContext.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("getBeansOfType")) throw new AssertionError(method.getName());
+                    if (args[0] == HandlerMapping.class) return Map.of("mapping", mapping);
+                    if (args[0] == HandlerAdapter.class) return Map.of("adapter", adapter);
+                    if (args[0] == ViewResolver.class) return Map.of("views", views);
+                    return Map.of();
+                });
+            onRefresh(context);
+        }
+        private HandlerExecutionChain chain() {
             HandlerExecutionChain chain = new HandlerExecutionChain(handler);
             chain.addInterceptor(new HandlerInterceptor() {
                 @Override public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object h) {
@@ -138,10 +155,6 @@ public class RequestParamBindingTest {
                 }
             });
             return chain;
-        }
-        @Override protected HandlerAdapter getHandlerAdapter(Object handler) { return adapter; }
-        @Override protected void render(ModelAndView mv, HttpServletRequest req, HttpServletResponse resp) {
-            events.add("render"); rendered = mv;
         }
     }
     @Test public void bindingErrorsWithoutResolverPropagateAndReachCompletion() throws Exception {
@@ -171,7 +184,7 @@ public class RequestParamBindingTest {
         assertNull(servlet.completionFailure);
         assertEquals(1, calls());
     }
-    @Test public void invalidDefaultPropagatesAsServerErrorAndReachesCompletion() {
+    @Test public void invalidDefaultPropagatesAsServerErrorAndReachesCompletion() throws Exception {
         DispatchFixture servlet = new DispatchFixture("badDefault");
         IllegalStateException failure = assertThrows(IllegalStateException.class,
             () -> servlet.doDispatcher(request(Map.of()), null));

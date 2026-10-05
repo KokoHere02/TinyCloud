@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.InvalidPathVariableEncodingException;
 import org.springframework.web.bind.MethodNotAllowedException;
 import org.springframework.web.bind.NoHandlerFoundException;
 import org.springframework.web.bind.RequestParameterException;
@@ -38,6 +39,8 @@ public class DefaultHandlerExceptionResolver implements HandlerExceptionResolver
 			String requestURI = request.getRequestURI();
 			if (exception instanceof RequestParameterException parameterException) {
 				errorResponse = new ErrorResponse(400, parameterException.getMessage(), requestURI);
+			} else if (exception instanceof InvalidPathVariableEncodingException variableEncodingException) {
+				errorResponse = new ErrorResponse(400, variableEncodingException.getMessage(), requestURI);
 			} else if (exception instanceof NoHandlerFoundException handlerFoundException) {
 				errorResponse = new ErrorResponse(404, handlerFoundException.getMessage(), requestURI);
 			} else if (exception instanceof MethodNotAllowedException methodNotAllowedException){

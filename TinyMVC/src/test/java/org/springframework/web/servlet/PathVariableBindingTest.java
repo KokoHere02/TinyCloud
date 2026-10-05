@@ -138,6 +138,44 @@ public class PathVariableBindingTest {
         assertEquals(Map.of("id", "2"), second.attributes.get(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE));
         assertEquals(2, users().calls);
     }
+    @Test public void decodesUtf8PathVariableBeforeStoringAndBindingIt() throws Exception {
+        MockMvcExchange exchange = send("/users/%E5%BC%A0%E4%B8%89", "POST", Map.of("name", "query"));
+        assertJson(exchange, "\"张三\"");
+        assertEquals(Map.of("name", "张三"), exchange.attributes.get(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE));
+        assertEquals(1, users().calls);
+    }
+    @Test public void preservesPlusAndDecodesSpaceInPathVariables() throws Exception {
+        assertJson(send("/users/a+b", "POST", Map.of()), "\"a+b\"");
+        assertJson(send("/users/a%2Bb", "POST", Map.of()), "\"a+b\"");
+        assertJson(send("/users/hello%20world", "POST", Map.of()), "\"hello world\"");
+        assertEquals(3, users().calls);
+    }
+    @Test public void encodedSlashMatchesOneSegmentAndIsDecodedOnlyOnce() throws Exception {
+        // These URIs have already reached the servlet; container rejection is outside this test.
+        assertJson(send("/users/a%2Fb", "POST", Map.of()), "\"a/b\"");
+        assertJson(send("/users/%252F", "POST", Map.of()), "\"%2F\"");
+        assertEquals(404, send("/users/a/b", "POST", Map.of()).status);
+        assertEquals(2, users().calls);
+    }
+    @Test public void decodesBeforeNumericConversion() throws Exception {
+        MockMvcExchange exchange = get("/users/%31%32%33");
+        assertJson(exchange, "{\"id\":123,\"detail\":false}");
+        assertEquals(Map.of("id", "123"), exchange.attributes.get(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE));
+        assertEquals(1, users().calls);
+    }
+    @Test public void invalidEncodingReturnsJson400WithoutInvokingController() throws Exception {
+        for (String value : new String[]{"%", "%2", "%GG", "a%", "%41%", "%C3%28", "%E5%BC", "%FF"}) {
+            MockMvcExchange exchange = send("/users/" + value, "POST", Map.of());
+            assertEquals(value, 400, exchange.status);
+            assertEquals("application/json", exchange.contentType);
+            var error = JSON.readTree(exchange.body());
+            assertEquals(400, error.get("status").asInt());
+            assertEquals("/app/users/" + value, error.get("path").asString());
+            assertTrue(error.get("message").asString().contains("name"));
+            assertEquals(0, exchange.forwards);
+            assertEquals(0, users().calls);
+        }
+    }
     @Test public void exactRouteReplacesStaleVariablesWithAnEmptyMap() throws Exception {
         MockMvcExchange exchange = new MockMvcExchange("/users/current");
         exchange.attributes.put(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Map.of("id", "stale"));

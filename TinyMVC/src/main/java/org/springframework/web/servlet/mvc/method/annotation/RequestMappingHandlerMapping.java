@@ -27,6 +27,7 @@ import org.springframework.web.annotations.PathVariable;
 import org.springframework.web.annotations.RequestBody;
 import org.springframework.web.annotations.RequestMapping;
 import org.springframework.web.annotations.RequestParam;
+import org.springframework.web.bind.InvalidPathVariableEncodingException;
 import org.springframework.web.bind.MethodNotAllowedException;
 import org.springframework.web.enums.RequestMethod;
 import org.springframework.web.matcher.PathPattern;
@@ -35,6 +36,7 @@ import org.springframework.web.method.RequestParamConverter;
 import org.springframework.web.method.ResponseStatusResolver;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.util.PathVariableDecoder;
 
 /**
  * @author hch
@@ -250,12 +252,26 @@ public class RequestMappingHandlerMapping
 		}
 		Match selected = bestMatches.get(0);
 
+		Map<String, String> variables = new LinkedHashMap<>();
+		for (Map.Entry<String, String> entry
+			: selected.variables().entrySet()) {
+
+			String decoded;
+			try {
+				decoded = PathVariableDecoder.decode(entry.getValue());
+			} catch (IllegalArgumentException ex) {
+				// 新增一个专门表示路径变量编码错误的异常。
+				throw new InvalidPathVariableEncodingException(
+					entry.getKey(), ex);
+			}
+
+			variables.put(entry.getKey(), decoded);
+		}
 		// 只有最终选中的映射才写入变量
 		request.setAttribute(
 			HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE,
-			selected.variables()
+			variables
 		);
-
 		HandlerExecutionChain chain =
 			new HandlerExecutionChain(selected.handler());
 		for (HandlerInterceptor interceptor : interceptors) {

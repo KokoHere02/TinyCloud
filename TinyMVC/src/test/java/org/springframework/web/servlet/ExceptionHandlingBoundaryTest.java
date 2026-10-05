@@ -30,9 +30,13 @@ public class ExceptionHandlingBoundaryTest {
         return servlet;
     }
     private HttpServletRequest request() {
+        return request("PUT");
+    }
+    private HttpServletRequest request(String httpMethod) {
         return (HttpServletRequest)Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{HttpServletRequest.class},
             (proxy,method,args)-> {
                 if(method.getName().equals("getRequestURI")) return "/app/users";
+                if(method.getName().equals("getMethod")) return httpMethod;
                 throw new AssertionError(method.getName());
             });
     }
@@ -47,11 +51,29 @@ public class ExceptionHandlingBoundaryTest {
         DispatcherServlet servlet=servlet(mismatch(RequestMethod.GET),req->null,
             mismatch(RequestMethod.POST,RequestMethod.GET));
         MethodNotAllowedException failure=assertThrows(MethodNotAllowedException.class,()->servlet.getHandler(request()));
-        assertArrayEquals(new RequestMethod[]{RequestMethod.GET,RequestMethod.POST},failure.getMethods());
+        assertArrayEquals(new RequestMethod[]{RequestMethod.GET,RequestMethod.HEAD,RequestMethod.POST,RequestMethod.OPTIONS},failure.getMethods());
         assertEquals("/app/users",failure.getPath());
     }
     @Test public void noMatchingPathsReturnsNull() throws Exception {
         assertNull(servlet(req->null,req->null).getHandler(request()));
+    }
+    @Test public void automaticOptionsMergesAllMappingsAndUsesItsAdapter() throws Exception {
+        DispatcherServlet servlet=servlet(mismatch(RequestMethod.GET),req->null,
+            mismatch(RequestMethod.POST,RequestMethod.GET));
+        HandlerExecutionChain chain=servlet.getHandler(request("OPTIONS"));
+        var adapter=new org.springframework.web.servlet.mvc.OptionsHandlerAdapter();
+        assertTrue(adapter.supports(chain.getHandler()));
+        MockMvcExchange exchange=new MockMvcExchange("/users");
+        exchange.httpMethod="OPTIONS";
+        assertNull(adapter.handle(exchange.request,exchange.response,chain.getHandler()));
+        assertEquals(200,exchange.status);
+        assertEquals("GET, HEAD, POST, OPTIONS",exchange.headers.get("Allow"));
+        assertEquals("",exchange.body());
+    }
+    @Test public void laterExplicitOptionsWinsOverEarlierMethodMismatch() throws Exception {
+        HandlerExecutionChain explicit=new HandlerExecutionChain(new Object());
+        assertSame(explicit,servlet(mismatch(RequestMethod.GET),req->explicit)
+            .getHandler(request("OPTIONS")));
     }
     @Test public void writeFailurePreservesBothExceptions() {
         Exception original=new IllegalStateException("business failure");

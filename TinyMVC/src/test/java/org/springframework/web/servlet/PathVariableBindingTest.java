@@ -125,7 +125,7 @@ public class PathVariableBindingTest {
     @Test public void matchedPathWithWrongMethodReturns405AndCombinedAllow() throws Exception {
         MockMvcExchange exchange = send("/users/123", "DELETE", Map.of());
         assertEquals(405, exchange.status);
-        assertEquals("GET, POST", exchange.headers.get("Allow"));
+        assertEquals("GET, HEAD, POST, OPTIONS", exchange.headers.get("Allow"));
         assertEquals(405, JSON.readTree(exchange.body()).get("status").asInt());
         assertEquals(0, users().calls);
     }

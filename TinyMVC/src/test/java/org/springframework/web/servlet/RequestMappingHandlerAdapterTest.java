@@ -177,6 +177,7 @@ public class RequestMappingHandlerAdapterTest {
                     case "getRequestURI": return "/app/users/detail";
                     case "getContextPath": return "/app";
                     case "setAttribute": attributes.put((String) args[0], args[1]); return null;
+                    case "removeAttribute": attributes.remove(args[0]); return null;
                     case "getRequestDispatcher":
                         forwardedPath[0] = (String) args[0];
                         return new RequestDispatcher() {

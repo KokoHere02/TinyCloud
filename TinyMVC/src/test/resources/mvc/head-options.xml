@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+    <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+    <bean id="optionsAdapter" class="org.springframework.web.servlet.mvc.OptionsHandlerAdapter"/>
+    <bean id="errors" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+    <bean id="routes" class="org.springframework.web.servlet.HeadOptionsTest$Routes"/>
+    <bean id="views" class="org.springframework.web.servlet.HeadOptionsTest$TestViewResolver"/>
+</beans>

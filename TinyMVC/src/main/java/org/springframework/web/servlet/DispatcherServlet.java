@@ -15,9 +15,11 @@ import org.springframework.web.bind.MethodNotAllowedException;
 import org.springframework.web.bind.NoHandlerFoundException;
 import org.springframework.web.enums.RequestMethod;
 import org.springframework.web.method.HandlerExceptionResolver;
+import org.springframework.web.servlet.mvc.OptionsHandler;
 import org.springframework.web.servlet.view.View;
 import org.springframework.web.servlet.view.ViewRenderer.ViewRenderer;
 import org.springframework.web.servlet.view.ViewResolver;
+import org.springframework.web.util.AllowedMethods;
 
 /**
  * @author hch
@@ -175,13 +177,22 @@ public class DispatcherServlet extends FrameworkServlet{
 				Collections.addAll(allowedMethods, e.getMethods());
 			}
 		}
-		if (methodMismatch) {
-			throw new MethodNotAllowedException(
-				request.getRequestURI(),
-				allowedMethods.toArray(RequestMethod[]::new)
+		if (!methodMismatch) {
+			return null;
+		}
+		Set<RequestMethod> completed =
+			AllowedMethods.complete(allowedMethods);
+		if ("OPTIONS".equals(request.getMethod())) {
+			return new HandlerExecutionChain(
+				new OptionsHandler(
+					AllowedMethods.format(completed)
+				)
 			);
 		}
-		return null;
+		throw new MethodNotAllowedException(
+			request.getRequestURI(),
+			completed.toArray(RequestMethod[]::new)
+		);
 	}
 
 	protected HandlerAdapter getHandlerAdapter(Object handler) throws ServletException {

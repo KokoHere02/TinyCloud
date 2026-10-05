@@ -90,6 +90,7 @@ public class RequestMappingHandlerMappingTest {
                     yield null;
                 }
                 case "getAttribute" -> attributes.get(args[0]);
+                case "removeAttribute" -> { attributes.remove(args[0]); yield null; }
                 default -> throw new AssertionError("Unexpected request call: " + method.getName());
             });
     }

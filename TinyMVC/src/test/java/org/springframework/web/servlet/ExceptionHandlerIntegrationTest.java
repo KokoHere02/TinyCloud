@@ -250,7 +250,7 @@ public class ExceptionHandlerIntegrationTest {
         exchange.httpMethod = "POST";
         servlet.service(exchange.request, exchange.response);
         assertEquals(405, exchange.status);
-        assertEquals("GET", exchange.headers.get("Allow"));
+        assertEquals("GET, HEAD, OPTIONS", exchange.headers.get("Allow"));
         assertEquals(405, JSON.readTree(exchange.body()).get("status").asInt());
         assertTrue(events.isEmpty());
     }

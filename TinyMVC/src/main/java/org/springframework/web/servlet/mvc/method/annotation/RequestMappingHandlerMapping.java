@@ -193,17 +193,21 @@ public class RequestMappingHandlerMapping
 
 	@Override
 	public HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
+		request.removeAttribute(
+			HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+
 		String path = request.getRequestURI()
 			.substring(request.getContextPath().length());
 
 		String method = request.getMethod();
-
 		RequestMethod requestMethod = RequestMethod.converRequestMethod(method);
 
 		Set<RequestMethod> allowedMethods =
 			EnumSet.noneOf(RequestMethod.class);
 
-		List<Match> candidates = new ArrayList<>();
+		List<Match> directMatches = new ArrayList<>();
+		List<Match> headFallbackMatches = new ArrayList<>();
+
 		for (Map.Entry<String, PathPattern> entry : pathPatterns.entrySet()) {
 			PathPattern pattern = entry.getValue();
 			Map<String, String> variables =
@@ -216,14 +220,31 @@ public class RequestMappingHandlerMapping
 			Map<RequestMethod, HandlerMethod> methodMap =
 				handlerMethods.get(entry.getKey());
 			allowedMethods.addAll(methodMap.keySet());
-			HandlerMethod handler = methodMap.get(requestMethod);
-			if (handler != null) {
-				candidates.add(new Match(
-					handler,
+			HandlerMethod direct = methodMap.get(requestMethod);
+
+			if (direct != null) {
+				directMatches.add(new Match(
+					direct,
 					variables,
 					pattern.getLiteralCount()
 				));
 			}
+			if (requestMethod == RequestMethod.HEAD) {
+				HandlerMethod getHandler =
+					methodMap.get(RequestMethod.GET);
+				if (getHandler != null) {
+					headFallbackMatches.add(new Match(
+						getHandler,
+						variables,
+						pattern.getLiteralCount()
+					));
+				}
+			}
+		}
+		List<Match> candidates = directMatches;
+		if (requestMethod == RequestMethod.HEAD
+			&& candidates.isEmpty()) {
+			candidates = headFallbackMatches;
 		}
 
 		if (candidates.isEmpty()) {

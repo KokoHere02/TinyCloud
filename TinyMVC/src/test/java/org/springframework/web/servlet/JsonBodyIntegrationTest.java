@@ -159,6 +159,7 @@ public class JsonBodyIntegrationTest {
                     yield null;
                 }
                 case "getAttribute" -> attributes.get(args[0]);
+                case "removeAttribute" -> { attributes.remove(args[0]); yield null; }
                 case "getContentType" -> contentType;
                 case "getInputStream" -> exchange.inputStream;
                 case "getContentLength" -> -1;
@@ -301,7 +302,7 @@ public class JsonBodyIntegrationTest {
     @Test public void methodMismatchProduces405JsonAndAllowHeader() throws Exception {
         Exchange exchange=send("/post-only","",null);
         assertEquals(405,exchange.status);
-        assertEquals("GET",exchange.allow);
+        assertEquals("GET, HEAD, OPTIONS",exchange.allow);
         assertEquals(405,JSON.readTree(exchange.body()).get("status").asInt());
         assertTrue(events.isEmpty());
         assertEquals(0,controller.calls);

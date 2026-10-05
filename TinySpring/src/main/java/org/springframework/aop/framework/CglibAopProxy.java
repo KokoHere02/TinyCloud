@@ -1,11 +1,16 @@
 package org.springframework.aop.framework;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.List;
 
+import net.sf.cglib.proxy.Callback;
 import net.sf.cglib.proxy.Enhancer;
+import net.sf.cglib.proxy.Factory;
 import net.sf.cglib.proxy.MethodInterceptor;
 import net.sf.cglib.proxy.MethodProxy;
+import org.objenesis.Objenesis;
+import org.objenesis.ObjenesisStd;
 
 import org.springframework.aop.AdvisedSupport;
 
@@ -16,6 +21,7 @@ import org.springframework.aop.AdvisedSupport;
 public class CglibAopProxy implements AopProxy{
 
 	private final AdvisedSupport advised;
+	private static final Objenesis OBJENESIS = new ObjenesisStd();
 
 	public CglibAopProxy(AdvisedSupport advised) {
 		this.advised = advised;
@@ -24,10 +30,27 @@ public class CglibAopProxy implements AopProxy{
 	@Override
 	public Object getProxy() {
 		Enhancer enhancer = new Enhancer();
-		enhancer.setSuperclass(advised.getTargetSource().getTarget().getClass());
+		Class<?> targetClass = advised.getTargetSource().getTarget().getClass();
+		if (Modifier.isFinal(targetClass.getModifiers())) {
+			throw new IllegalStateException(
+				"Cannot create class proxy for final class: "
+					+ targetClass.getName()
+			);
+		}
+		enhancer.setClassLoader(targetClass.getClassLoader());
+		enhancer.setSuperclass(targetClass);
 		enhancer.setInterfaces(advised.getTargetSource().getTargetClass());
-		enhancer.setCallback(new DynamicAdvisedInterceptor(advised));
-		return enhancer.create();
+		enhancer.setUseFactory(true);
+		enhancer.setCallbackType(MethodInterceptor.class);
+		Class<?> proxyClass = enhancer.createClass();
+		Object proxy = OBJENESIS.newInstance(proxyClass);
+		Factory factory = (Factory) proxy;
+
+		factory.setCallbacks(new Callback[] {
+			new DynamicAdvisedInterceptor(advised)
+		});
+
+		return proxy;
 	}
 
 	private static class DynamicAdvisedInterceptor implements MethodInterceptor {

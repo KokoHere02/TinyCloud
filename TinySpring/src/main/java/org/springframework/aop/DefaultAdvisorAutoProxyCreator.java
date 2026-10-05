@@ -24,10 +24,15 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 
 	private DefaultListableBeanFactory beanFactory;
 	private Set<Object> earlyProxyReferences = new HashSet<>();
+	private boolean proxyTargetClass;
 
 	@Override
 	public void setBeanFactory(BeanFactory beanFactory) throws BeansException {
 		this.beanFactory = (DefaultListableBeanFactory) beanFactory;
+	}
+
+	public void setProxyTargetClass(boolean proxyTargetClass) {
+		this.proxyTargetClass = proxyTargetClass;
 	}
 
 	protected Object wrapIfNecessary(Object bean, String beanName) {
@@ -38,6 +43,7 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 		Collection<AspectJExpressionPointcutAdvisor> advisors = beanFactory.getBeansOfType(AspectJExpressionPointcutAdvisor.class).values();
 		try {
 			ProxyFactory proxyFactory = new ProxyFactory();
+			proxyFactory.setProxyTargetClass(this.proxyTargetClass);
 			for (AspectJExpressionPointcutAdvisor advisor : advisors) {
 				ClassFilter classFilter = advisor.getPointcut().getClassFilter();
 				if (classFilter.matches(bean.getClass())) {

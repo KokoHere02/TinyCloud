@@ -1,0 +1,46 @@
+@baseUrl = http://localhost:8080
+@userId = 900001
+
+# 先启动 TinyExample 的 Application，再按顺序执行。
+# userId 请使用数据库中尚未占用的 ID；新增、修改和删除共用此 ID。
+
+### 1. 查询用户列表
+GET {{baseUrl}}/api/user/list
+Accept: application/json
+
+### 2. 新增用户（返回影响行数）
+POST {{baseUrl}}/api/user
+Content-Type: application/json
+Accept: application/json
+
+{
+  "id": {{userId}},
+  "name": "测试用户",
+  "age": 20
+}
+
+### 3. 查询列表，确认新增结果
+GET {{baseUrl}}/api/user/list
+Accept: application/json
+
+### 4. 修改用户（返回影响行数）
+PUT {{baseUrl}}/api/user
+Content-Type: application/json
+Accept: application/json
+
+{
+  "id": {{userId}},
+  "name": "测试用户已修改",
+  "age": 21
+}
+
+### 5. 查询列表，确认修改结果
+GET {{baseUrl}}/api/user/list
+Accept: application/json
+
+### 6. 删除测试用户（当前接口返回空响应体）
+DELETE {{baseUrl}}/api/user/{{userId}}
+
+### 7. 查询列表，确认删除结果
+GET {{baseUrl}}/api/user/list
+Accept: application/json

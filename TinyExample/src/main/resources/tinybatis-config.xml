@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- 本地联调配置，与 org.batis.JdbcDemo 保持一致。 -->
+    <dataSource>
+        <property name="url" value="jdbc:mysql://localhost:3306/tiny_batis?useSSL=false&amp;serverTimezone=Asia/Shanghai&amp;characterEncoding=utf8&amp;connectTimeout=5000&amp;socketTimeout=10000"/>
+        <property name="username" value="root"/>
+        <property name="password" value="root"/>
+    </dataSource>
+
+    <mappers/>
+</configuration>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+	         http://www.springframework.org/schema/beans/spring-beans.xsd
+		 http://www.springframework.org/schema/context
+		 http://www.springframework.org/schema/context/spring-context-4.0.xsd">
+
+
+    <!-- 根据请求路径找到 Controller 方法 -->
+    <bean id="handlerMapping"
+          class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+
+    <!-- 解析参数并调用 Controller 方法 -->
+    <bean id="handlerAdapter"
+          class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+
+    <context:component-scan base-package="org.springframework.example"/>
+<!--    <bean id="userMapper" class="org.springframework.example.mapper.UserMapper"/>-->
+
+<!--    <bean id="worldService" class="org.springframework.testfixture.aop.WorldServiceImpl"/>-->
+
+<!--    <bean id="autoProxyCreator" class="org.springframework.aop.DefaultAdvisorAutoProxyCreator"/>-->
+
+<!--    <bean id="methodInterceptor" class="org.springframework.testfixture.aop.WorldServiceInterceptor"/>-->
+
+<!--    <bean id="pointcutAdvisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">-->
+<!--        <property name="expression" value="execution(* org.springframework.testfixture.aop.WorldService.explode(..))"/>-->
+<!--        <property name="advice" ref="methodInterceptor"/>-->
+<!--    </bean>-->
+
+</beans>

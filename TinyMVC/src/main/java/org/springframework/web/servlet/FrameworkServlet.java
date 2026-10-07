@@ -1,6 +1,7 @@
 package org.springframework.web.servlet;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,15 +18,25 @@ import org.springframework.context.support.ClassPathXmlApplicationContext;
 public abstract class FrameworkServlet extends HttpServletBean {
 
 	private ConfigurableApplicationContext applicationContext;
-
+	public static final String CONTEXT_CONFIG_LOCATION =
+		"contextConfigLocation";
 	@Override
 	protected void initServletBean() throws ServletException {
-		String location = getInitParameter("contextConfigLocation");
+		String location = getInitParameter(CONTEXT_CONFIG_LOCATION);
 		if (location == null || location.isBlank()) {
 			throw new ServletException("Missing contextConfigLocation");
 		}
 		try {
-			applicationContext = new ClassPathXmlApplicationContext(location.trim());
+
+			String[] locations = Arrays.stream(location.split(","))
+				.map(String::trim)
+				.filter(path -> !path.isEmpty())
+				.toArray(String[]::new);
+			if (locations.length == 0) {
+				throw new ServletException("Missing contextConfigLocation");
+			}
+
+			applicationContext = new ClassPathXmlApplicationContext(locations);
 			onRefresh(applicationContext);
 		} catch (Exception e) {
 			if (applicationContext != null) {

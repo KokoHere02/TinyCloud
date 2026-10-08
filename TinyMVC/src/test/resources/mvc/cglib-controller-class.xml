@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+ <bean id="autowired" class="org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor"/>
+ <bean id="creator" class="org.springframework.aop.DefaultAdvisorAutoProxyCreator"><property name="proxyTargetClass" value="true"/></bean>
+ <bean id="advice" class="org.springframework.web.servlet.CglibControllerIntegrationTest$TrackingAdvice"/>
+ <bean id="advisor" class="org.springframework.aop.aspectj.AspectJExpressionPointcutAdvisor">
+  <property name="expression" value="execution(* org.springframework.web.servlet..*.route*(..))"/>
+  <property name="advice" ref="advice"/>
+ </bean>
+ <bean id="messages" class="org.springframework.web.servlet.CglibControllerIntegrationTest$Messages"/>
+ <bean id="routes" class="org.springframework.web.servlet.CglibControllerIntegrationTest$Routes"/>
+ <bean id="interfaceRoutes" class="org.springframework.web.servlet.CglibControllerIntegrationTest$InterfaceRoutes"/>
+ <bean id="plain" class="org.springframework.web.servlet.CglibControllerIntegrationTest$Plain"/>
+ <bean id="mapping" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping"/>
+ <bean id="adapter" class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
+ <bean id="localErrors" class="org.springframework.web.method.ExceptionHandlerExceptionResolver"/>
+ <bean id="errors" class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+ <bean id="views" class="org.springframework.web.servlet.CglibControllerIntegrationTest$Views"/>
+</beans>

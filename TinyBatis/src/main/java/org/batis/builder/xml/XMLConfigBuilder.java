@@ -69,7 +69,7 @@ public class XMLConfigBuilder {
 	private void parseDataSource(Element configurate) {
 		Element datasource = configurate.element(DATASOURCE);
 		if (datasource == null) {
-			throw new NullPointerException("The value of datasource attribute can not be empty or null");
+			return;
 		}
 		UnpooledDataSource dataSource = new UnpooledDataSource();
 		for (Element property : datasource.elements()) {
@@ -104,7 +104,7 @@ public class XMLConfigBuilder {
 	private void parseMappers(Element configurate) {
 		Element mappers = configurate.element(MAPPERS);
 		if (mappers == null) {
-			throw new NullPointerException("The value of mappers attribute can not be empty or null");
+			return;
 		}
 		for (Element mapper : mappers.elements()) {
 			if (!mapper.getName().equals(MAPPER)) {

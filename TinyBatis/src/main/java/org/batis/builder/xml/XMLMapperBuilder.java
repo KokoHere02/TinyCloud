@@ -40,10 +40,10 @@ public class XMLMapperBuilder {
 	}
 
 	public void parse() {
-		readMapperXml(inputStream, configuration);
+		readMapperXml(inputStream);
 	}
 
-	private void readMapperXml(InputStream stream, Configuration configuration) {
+	private void readMapperXml(InputStream stream) {
 		SAXReader reader = new SAXReader();
 		Document document = null;
 		try {

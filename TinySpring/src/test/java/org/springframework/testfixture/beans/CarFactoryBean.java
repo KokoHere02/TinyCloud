@@ -18,6 +18,11 @@ public class CarFactoryBean implements FactoryBean<Car> {
 		return true;
 	}
 
+	@Override
+	public Class<?> getObjectType() {
+		return Car.class;
+	}
+
 	public void setBrand(String brand) {
 		this.brand = brand;
 	}

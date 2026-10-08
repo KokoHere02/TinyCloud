@@ -15,5 +15,4 @@ public interface BeanFactory {
 	<T> T getBean(Class<T> clazz);
 
 	boolean containsBean(String name);
-
 }

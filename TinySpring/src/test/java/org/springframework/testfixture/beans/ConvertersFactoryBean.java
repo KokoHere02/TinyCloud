@@ -24,4 +24,9 @@ public class ConvertersFactoryBean implements FactoryBean<Set<?>> {
 		return true;
 	}
 
+	@Override
+	public Class<?> getObjectType() {
+		return Set.class;
+	}
+
 }

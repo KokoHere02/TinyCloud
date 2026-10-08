@@ -33,6 +33,11 @@ public class ConversionServiceFactoryBean implements FactoryBean<ConversionServi
 	}
 
 	@Override
+	public Class<?> getObjectType() {
+		return ConversionService.class;
+	}
+
+	@Override
 	public void afterPropertiesSet() throws Exception {
 		conversionService = new DefaultConversionService();
 		registerConverters(converters, conversionService);

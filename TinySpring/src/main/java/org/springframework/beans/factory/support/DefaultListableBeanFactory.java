@@ -5,7 +5,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.BeansException;
 import org.springframework.utils.StringValueResolver;
@@ -40,26 +42,34 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	public <T> Map<String, T> getBeansOfType(Class<T> type) throws BeansException {
 		Map<String, T> result = new HashMap<>();
 		beanDefinitionMap.forEach((name, beanDefinition) -> {
-			Class beanClass = beanDefinition.getBeanClass();
-			if (type.isAssignableFrom(beanClass)) {
-				T bean = (T) getBean(name);
-				result.put(name, bean);
+			if (isTypeMatch(name, type)) {
+				result.put(name, getBean(name, type));
 			}
 		});
 		return result;
+	}
+
+	private boolean isTypeMatch(String beanName, Class<?> requireType) {
+		Class<?> beanClass = getBeanDefinition(beanName).getBeanClass();
+		if (!FactoryBean.class.isAssignableFrom(beanClass)) {
+			return requireType.isAssignableFrom(beanClass);
+		}
+		FactoryBean<?> factoryBean = getBean("&" + beanName, FactoryBean.class);
+		Class<?> objectType = factoryBean.getObjectType();
+		return objectType != null && requireType.isAssignableFrom(objectType);
 	}
 
 	@Override
 	public <T> T getBean(Class<T> clazz) {
 		ArrayList<String> beanNames = new ArrayList<>();
 		for (Map.Entry<String, BeanDefinition> entry : beanDefinitionMap.entrySet()) {
-			BeanDefinition beanDefinition = entry.getValue();
-			if (clazz.isAssignableFrom(beanDefinition.getBeanClass())) {
-				beanNames.add(entry.getKey());
+			String beanName = entry.getKey();
+			if (isTypeMatch(beanName, clazz)) {
+				beanNames.add(beanName);
 			}
 		}
 		if (beanNames.size() == 1) {
-			return getBean(beanNames.get(0), clazz);
+			return getBean(beanNames.getFirst(), clazz);
 		}
 		throw new BeansException(clazz + "expected single bean but found " +
 			beanNames.size() + ": " + beanNames);

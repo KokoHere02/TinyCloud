@@ -33,26 +33,35 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	@Override
 	public Object getBean(String name) throws BeansException {
-		Object bean = getSingleton(name);
-
-		if (bean != null) {
-			return getObjectForBeanInstance(bean, name);
+		if (name == null || name.isEmpty()) {
+			throw new BeansException("Bean name must not be empty");
 		}
 
-		BeanDefinition beanDefinition = getBeanDefinition(name);
+		boolean factoryReference = name.startsWith("&");
+		String beanName = factoryReference ? name.substring(1) : name;
+		if (beanName.isEmpty()) {
+			throw new BeansException("Bean name must not be empty");
+		}
+		Object bean = getSingleton(beanName);
+
+		if (bean != null) {
+			return getObjectForBeanInstance(bean, beanName, factoryReference);
+		}
+
+		BeanDefinition beanDefinition = getBeanDefinition(beanName);
 		Set<String> creating = beansInCreation.get();
-		if (!creating.add(name)) {
+		if (!creating.add(beanName)) {
 			throw new BeansException(
 				"Unresolvable circular dependency: "
 					+ String.join(" -> ", creating)
-					+ " -> " + name
+					+ " -> " + beanName
 			);
 		}
 		try {
-			Object object = createBean(name, beanDefinition);
-			return getObjectForBeanInstance(object, name);
+			Object object = createBean(beanName, beanDefinition);
+			return getObjectForBeanInstance(object, beanName, factoryReference);
 		} finally {
-			creating.remove(name);
+			creating.remove(beanName);
 
 			if (creating.isEmpty()) {
 				beansInCreation.remove();
@@ -60,25 +69,36 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 	}
 
-	private Object getObjectForBeanInstance(Object beanInstance, String beanName) {
-		Object object = beanInstance;
-		try {
-			if (beanInstance instanceof FactoryBean<?>) {
-				FactoryBean factoryBean = (FactoryBean) object;
-				if (factoryBean.isSingleton()) {
-					object = this.factoryBeanObjectCache.get(beanName);
-					if (object == null) {
-						object = factoryBean.getObject();
-						this.factoryBeanObjectCache.put(beanName, object);
-					}
-				} else {
-					object = factoryBean.getObject();
-				}
+	private Object getObjectForBeanInstance(
+		Object beanInstance,
+		String beanName,
+		boolean factoryReference
+	) {
+		if (factoryReference) {
+			if (!(beanInstance instanceof FactoryBean<?>)) {
+				throw new BeansException(
+					"Bean '" + beanName + "' is not a FactoryBean"
+				);
 			}
+			return beanInstance;
+		}
+
+		if (!(beanInstance instanceof FactoryBean<?> factoryBean)) {
+			return beanInstance;
+		}
+		try {
+				if (!factoryBean.isSingleton()) {
+					return factoryBean.getObject();
+				}
+				Object object = this.factoryBeanObjectCache.get(beanName);
+				if (object == null) {
+					object = factoryBean.getObject();
+					this.factoryBeanObjectCache.put(beanName, object);
+				}
+				return object;
 		} catch (Exception e) {
 			throw new BeansException("FactoryBean threw exception on object[" + beanName + "] creation", e);
 		}
-		return object;
 	}
 
 	@Override
@@ -121,7 +141,25 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 
 	@Override
 	public boolean containsBean(String name) {
-		return getSingleton(name) != null || containsBeanDefinition(name);
+		if (name == null || name.isEmpty()) {
+			return false;
+		}
+		boolean factoryReference = name.startsWith("&");
+		String beanName = factoryReference ? name.substring(1) : name;
+		if (beanName.isEmpty()) {
+			return false;
+		}
+		Object singleton = getSingleton(beanName, false);
+		if (singleton != null) {
+			return !factoryReference || singleton instanceof FactoryBean<?>;
+		}
+		if (!containsBeanDefinition(beanName)) {
+			return false;
+		}
+		return !factoryReference
+			|| FactoryBean.class.isAssignableFrom(
+			getBeanDefinition(beanName).getBeanClass()
+		);
 	}
 
 	protected abstract boolean containsBeanDefinition(String name);

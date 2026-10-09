@@ -1,0 +1,344 @@
+package org.springframework.jdbc.datasource;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import javax.sql.DataSource;
+
+import org.h2.jdbcx.JdbcDataSource;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.UnexpectedRollbackException;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static org.junit.Assert.*;
+
+public class DataSourceTransactionManagerTest {
+	private JdbcDataSource database;
+	private DataSource dataSource;
+	private DataSourceTransactionManager manager;
+	private Connection observer;
+	private final List<Connection> connections = new ArrayList<>();
+	private SQLException beginFailure;
+	private SQLException commitFailure;
+	private SQLException rollbackFailure;
+	private SQLException restoreFailure;
+	private SQLException closeFailure;
+	private boolean initialAutoCommit = true;
+	private int commits;
+	private int rollbacks;
+	private int restores;
+
+	@Before
+	public void setUp() throws Exception {
+		database = new JdbcDataSource();
+		database.setURL("jdbc:h2:mem:manager_" + UUID.randomUUID());
+		observer = database.getConnection();
+		try (var statement = observer.createStatement()) {
+			statement.execute("CREATE TABLE entries (id INT PRIMARY KEY)");
+		}
+		dataSource = (DataSource) Proxy.newProxyInstance(DataSource.class.getClassLoader(),
+			new Class<?>[]{DataSource.class}, (proxy, method, args) -> {
+				if (method.getName().equals("getConnection")) {
+					return trackedConnection();
+				}
+				try {
+					return method.invoke(database, args);
+				} catch (InvocationTargetException error) {
+					throw error.getTargetException();
+				}
+			});
+		manager = new DataSourceTransactionManager(dataSource);
+	}
+
+	@After
+	public void tearDown() throws Exception {
+		TransactionSynchronizationManager.unbindResourceIfPossible(dataSource);
+		try {
+			for (Connection connection : connections) {
+				connection.close();
+			}
+		} finally {
+			observer.close();
+		}
+	}
+
+	@Test
+	public void beginAndCommitMakeWritesVisibleAndReleaseConnection() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		assertTrue(status.isNewTransaction());
+		assertFalse(status.isCompleted());
+		assertFalse(connection().getAutoCommit());
+		insert(1);
+		assertEquals(0, count());
+		manager.commit(status);
+		assertEquals(1, count());
+		assertEquals(1, commits);
+		assertEquals(1, restores);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void rollbackDiscardsWritesAndAllowsNextTransaction() throws Exception {
+		TransactionStatus first = manager.getTransaction();
+		insert(1);
+		manager.rollback(first);
+		assertEquals(0, count());
+		assertCleaned(first);
+		TransactionStatus second = manager.getTransaction();
+		assertTrue(second.isNewTransaction());
+		insert(2);
+		manager.commit(second);
+		assertEquals(1, count());
+		assertEquals(2, connections.size());
+		assertCleaned(second);
+	}
+
+	@Test
+	public void participatingCommitDoesNotCommitOrCloseOuterConnection() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		insert(1);
+		TransactionStatus inner = manager.getTransaction();
+		assertFalse(inner.isNewTransaction());
+		assertSame(original, connection());
+		insert(2);
+		manager.commit(inner);
+		assertTrue(inner.isCompleted());
+		assertFalse(outer.isCompleted());
+		assertFalse(original.isClosed());
+		assertEquals(0, commits);
+		assertEquals(0, count());
+		assertEquals(1, connections.size());
+		manager.commit(outer);
+		assertEquals(2, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void participatingRollbackMarksOuterTransactionAndCommitReportsRollback() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		insert(1);
+		TransactionStatus inner = manager.getTransaction();
+		insert(2);
+		manager.rollback(inner);
+		assertTrue(inner.isCompleted());
+		assertTrue(outer.isRollbackOnly());
+		assertEquals(0, rollbacks);
+		assertFalse(connection().isClosed());
+		assertThrows(UnexpectedRollbackException.class, () -> manager.commit(outer));
+		assertEquals(0, count());
+		assertEquals(1, rollbacks);
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void localRollbackOnlyOnParticipantPropagatesAtCompletion() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		TransactionStatus inner = manager.getTransaction();
+		insert(1);
+		inner.setRollbackOnly();
+		assertTrue(inner.isRollbackOnly());
+		manager.commit(inner);
+		assertTrue(outer.isRollbackOnly());
+		assertThrows(UnexpectedRollbackException.class, () -> manager.commit(outer));
+		assertEquals(0, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void localRollbackOnlyOnOwnerRollsBackWithoutUnexpectedRollback() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		status.setRollbackOnly();
+		manager.commit(status);
+		assertEquals(0, count());
+		assertEquals(0, commits);
+		assertEquals(1, rollbacks);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void completedForeignAndUnassociatedStatusesAreRejected() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		DataSourceTransactionManager other = new DataSourceTransactionManager(dataSource);
+		assertThrows(IllegalArgumentException.class, () -> other.commit(status));
+		assertThrows(IllegalArgumentException.class, () -> manager.commit(new SimpleTransactionStatus()));
+		manager.commit(status);
+		assertThrows(IllegalStateException.class, () -> manager.commit(status));
+		assertThrows(IllegalStateException.class, () -> manager.rollback(status));
+		assertThrows(IllegalStateException.class, status::setRollbackOnly);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void beginFailureClosesConnectionAndLeavesNoBinding() throws Exception {
+		beginFailure = new SQLException("begin failed");
+		TransactionException error = assertThrows(TransactionException.class, manager::getTransaction);
+		assertSame(beginFailure, error.getCause());
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertTrue(connections.get(0).isClosed());
+	}
+
+	@Test
+	public void commitFailureRollsBackAndPreservesCause() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		commitFailure = new SQLException("commit failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(commitFailure, error.getCause());
+		assertEquals(1, rollbacks);
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void rollbackFailureStillClosesWithoutRestoringAutoCommit() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		rollbackFailure = new SQLException("rollback failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.rollback(status));
+		assertSame(rollbackFailure, error.getCause());
+		assertEquals(0, restores);
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void cleanupFailuresDoNotHideCommitFailure() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		commitFailure = new SQLException("commit failed");
+		restoreFailure = new SQLException("restore failed");
+		closeFailure = new SQLException("close failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(commitFailure, error.getCause());
+		assertArrayEquals(new Throwable[]{restoreFailure, closeFailure}, error.getSuppressed());
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void initiallyManualCommitConnectionIsNotSwitchedToAutoCommit() throws Exception {
+		initialAutoCommit = false;
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		manager.commit(status);
+		assertEquals(1, count());
+		assertEquals(0, restores);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void transactionsAreThreadBoundAndWorkerThreadCanBeReused() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection outerConnection = connection();
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			executor.submit(() -> {
+				assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+				assertThrows(IllegalStateException.class, () -> manager.commit(outer));
+				TransactionStatus worker = manager.getTransaction();
+				assertTrue(worker.isNewTransaction());
+				assertNotSame(outerConnection, connection());
+				manager.rollback(worker);
+				return null;
+			}).get(5, TimeUnit.SECONDS);
+			executor.submit(() -> assertFalse(TransactionSynchronizationManager.hasResource(dataSource)))
+				.get(5, TimeUnit.SECONDS);
+			assertSame(outerConnection, connection());
+			manager.rollback(outer);
+			assertCleaned(outer);
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	public void simpleStatusMaintainsItsFlags() {
+		SimpleTransactionStatus status = new SimpleTransactionStatus(false);
+		assertFalse(status.isNewTransaction());
+		assertFalse(status.isRollbackOnly());
+		assertFalse(status.isCompleted());
+		status.setRollbackOnly();
+		assertTrue(status.isRollbackOnly());
+		status.setCompleted();
+		assertTrue(status.isCompleted());
+		assertTrue(new SimpleTransactionStatus().isNewTransaction());
+	}
+
+	private Connection connection() {
+		return ((ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource)).getConnection();
+	}
+
+	private void insert(int id) throws SQLException {
+		try (var statement = connection().prepareStatement("INSERT INTO entries VALUES (?)")) {
+			statement.setInt(1, id);
+			statement.executeUpdate();
+		}
+	}
+
+	private int count() throws SQLException {
+		try (var statement = observer.createStatement(); var result = statement.executeQuery("SELECT COUNT(*) FROM entries")) {
+			result.next();
+			return result.getInt(1);
+		}
+	}
+
+	private void assertCleaned(TransactionStatus status) throws SQLException {
+		assertTrue(status.isCompleted());
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		for (Connection connection : connections) {
+			assertTrue(connection.isClosed());
+		}
+	}
+
+	private Connection trackedConnection() throws SQLException {
+		Connection connection = database.getConnection();
+		connection.setAutoCommit(initialAutoCommit);
+		connections.add(connection);
+		return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+			new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+				switch (method.getName()) {
+					case "setAutoCommit" -> {
+						if ((Boolean) args[0]) {
+							restores++;
+							if (restoreFailure != null) throw restoreFailure;
+						} else if (beginFailure != null) {
+							throw beginFailure;
+						}
+					}
+					case "commit" -> {
+						commits++;
+						if (commitFailure != null) throw commitFailure;
+					}
+					case "rollback" -> {
+						rollbacks++;
+						if (rollbackFailure != null) throw rollbackFailure;
+					}
+					case "close" -> {
+						connection.close();
+						if (closeFailure != null) throw closeFailure;
+						return null;
+					}
+				}
+				try {
+					return method.invoke(connection, args);
+				} catch (InvocationTargetException error) {
+					throw error.getTargetException();
+				}
+			});
+	}
+}

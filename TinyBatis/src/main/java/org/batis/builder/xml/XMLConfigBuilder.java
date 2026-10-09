@@ -100,7 +100,7 @@ public class XMLConfigBuilder {
 		}
 		configuration.setDataSource(dataSource);
 	}
-
+	
 	private void parseMappers(Element configurate) {
 		Element mappers = configurate.element(MAPPERS);
 		if (mappers == null) {

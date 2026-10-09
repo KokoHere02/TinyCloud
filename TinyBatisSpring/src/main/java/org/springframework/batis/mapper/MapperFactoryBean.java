@@ -5,6 +5,7 @@ import org.batis.session.SqlSessionFactory;
 
 import org.springframework.batis.logging.Logger;
 import org.springframework.batis.logging.LoggerFactory;
+import org.springframework.batis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.InitializingBean;
 
@@ -17,6 +18,7 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 
 	private Class<T> mapperInterface;
 	private SqlSessionFactory sqlSessionFactory;
+	private SqlSessionTemplate sqlSessionTemplate;
 
 	public MapperFactoryBean() {
 	}
@@ -48,7 +50,7 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 
 	@Override
 	public T getObject() throws Exception {
-		return sqlSessionFactory.openSession().getMapper(mapperInterface);
+		return sqlSessionTemplate.getMapper(mapperInterface);
 	}
 
 	@Override
@@ -67,6 +69,8 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 
 	public void setSqlSessionFactory(SqlSessionFactory sqlSessionFactory) {
 		this.sqlSessionFactory = sqlSessionFactory;
+		this.sqlSessionTemplate = new SqlSessionTemplate(sqlSessionFactory);
 	}
+
 
 }

@@ -28,8 +28,12 @@ public class DefaultSqlSessionFactory implements SqlSessionFactory {
 
 	@Override
 	public SqlSession openSession(boolean autoCommit) {
-		Transaction transaction =
-			new JdbcTransaction(configuration.getDataSource(), autoCommit);
+		Transaction transaction = configuration.
+			getTransactionFactory().
+			newTransaction(
+				configuration.getDataSource(),
+				autoCommit
+			);
 		Executor executor = configuration.newExecutor(transaction);
 		return new DefaultSqlSession(
 			configuration,

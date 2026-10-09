@@ -3,6 +3,7 @@ package org.batis.session;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import javax.sql.DataSource;
 
@@ -14,6 +15,8 @@ import org.batis.mapping.ResultMap;
 import org.batis.plugin.Interceptor;
 import org.batis.plugin.InterceptorChain;
 import org.batis.transaction.Transaction;
+import org.batis.transaction.TransactionFactory;
+import org.batis.transaction.jdbc.JdbcTransactionFactory;
 import org.batis.type.TypeHandlerRegistry;
 
 /**
@@ -27,6 +30,7 @@ public class Configuration {
 	private final Map<String, ResultMap> resultMaps = new HashMap<>();
 	private final TypeHandlerRegistry typeHandlerRegistry = new TypeHandlerRegistry();
 	private final InterceptorChain interceptorChain = new InterceptorChain();
+	private TransactionFactory transactionFactory = new JdbcTransactionFactory();
 
 	private final Map<String, MappedStatement> mappedStatements
 		= new HashMap<>();
@@ -51,6 +55,15 @@ public class Configuration {
 				"Duplicate mapped statement ID: " + id);
 		}
 		mappedStatements.put(id, mappedStatement);
+	}
+
+	public TransactionFactory getTransactionFactory() {
+		return transactionFactory;
+	}
+
+	public void setTransactionFactory(TransactionFactory transactionFactory) {
+		this.transactionFactory = Objects.requireNonNull(
+			transactionFactory, "transactionFactory must not be null");
 	}
 
 	public void addResultMap(ResultMap resultMap) {

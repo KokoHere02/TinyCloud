@@ -1,0 +1,35 @@
+package org.springframework.batis.mapper;
+
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ConfigurableListableBeanFactory;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+
+/**
+ * @author hch
+ * @date 2026/10/9
+ */
+public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
+
+	private String basePackage;
+
+	public String getBasePackage() {
+		return basePackage;
+	}
+
+	public void setBasePackage(String basePackage) {
+		this.basePackage = basePackage;
+	}
+
+	@Override
+	public void postProcessBeanFactory(
+		ConfigurableListableBeanFactory beanFactory
+	) throws BeansException {
+		if (!(beanFactory instanceof BeanDefinitionRegistry registry)) {
+			throw new BeansException("BeanFactory does not support registration");
+		}
+
+		new ClassPathMapperScanner(registry).doScan(basePackage);
+	}
+
+}

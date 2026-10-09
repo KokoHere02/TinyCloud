@@ -86,10 +86,7 @@ public class ClassPathScanningCandidateComponentProvider {
 
 			try {
 				Class<?> clazz = Class.forName(className, false, Thread.currentThread().getContextClassLoader());
-				if (!clazz.isInterface()
-					&& !clazz.isAnnotation()
-					&& !Modifier.isAbstract(clazz.getModifiers())
-					&& hasAnnotation(clazz, annotationClass)) {
+				if (isCandidateComponent(clazz) && hasAnnotation(clazz, annotationClass)) {
 					result.add(clazz);
 				}
 			} catch (ClassNotFoundException e) {
@@ -97,6 +94,13 @@ public class ClassPathScanningCandidateComponentProvider {
 			}
 		}
 
+	}
+
+	protected boolean isCandidateComponent(
+		Class<?> clazz) {
+		return !clazz.isInterface()
+			&& !clazz.isAnnotation()
+			&& !Modifier.isAbstract(clazz.getModifiers());
 	}
 
 	private boolean hasAnnotation(

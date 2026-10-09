@@ -77,4 +77,8 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 		return StringUtils.uncapitalize(type.getSimpleName());
 	}
 
+	public BeanDefinitionRegistry getRegistry() {
+		return registry;
+	}
+
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <bean id="dataSource" class="org.springframework.batis.testfixture.MapperFixtures$TestDataSource">
+        <property name="driver" value="org.h2.Driver"/>
+        <property name="username" value="sa"/>
+        <property name="password" value=""/>
+    </bean>
+    <bean id="sqlSessionFactory" class="org.springframework.batis.spring.SqlSessionFactoryBean">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+    <bean id="mapperScanner" class="org.springframework.batis.mapper.MapperScannerConfigurer">
+        <property name="basePackage" value="org.springframework.batis.testfixture"/>
+    </bean>
+    <bean id="autowiredProcessor" class="org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor"/>
+    <bean id="userService" class="org.springframework.batis.testfixture.MapperFixtures$UserService"/>
+</beans>

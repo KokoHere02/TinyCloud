@@ -1,0 +1,94 @@
+package org.springframework.transaction.support;
+
+import java.util.Date;
+
+/**
+ * @author hch
+ * @date 2026/10/9
+ */
+public abstract class ResourceHolderSupport implements ResourceHolder {
+
+	private boolean synchronizedWithTransaction = false;
+
+	private boolean rollbackOnly = false;
+
+	private Date deadline;
+
+	private int referenceCount = 0;
+
+	private boolean isVoid = false;
+
+	public void setSynchronizedWithTransaction(boolean synchronizedWithTransaction) {
+		this.synchronizedWithTransaction = synchronizedWithTransaction;
+	}
+
+	public boolean isSynchronizedWithTransaction() {
+		return this.synchronizedWithTransaction;
+	}
+
+	public void setRollbackOnly() {
+		this.rollbackOnly = true;
+	}
+
+	public void resetRollbackOnly() {
+		this.rollbackOnly = false;
+	}
+
+	public boolean isRollbackOnly() {
+		return this.rollbackOnly;
+	}
+
+	public void setTimeoutInSeconds(int seconds) {
+		setTimeoutInMillis(seconds * 1000L);
+	}
+
+	public void setTimeoutInMillis(long millis) {
+		this.deadline = new Date(System.currentTimeMillis() + millis);
+	}
+
+	public boolean hasTimeout() {
+		return (this.deadline != null);
+	}
+
+	public Date getDeadline() {
+		return this.deadline;
+	}
+
+	public void released() {
+		this.referenceCount--;
+	}
+
+	public boolean isOpen() {
+		return (this.referenceCount > 0);
+	}
+
+	private void checkTransactionTimeout(boolean deadlineReached) {
+		if (deadlineReached) {
+			setRollbackOnly();
+			throw new RuntimeException("Transaction timed out: deadline was " + this.deadline);
+		}
+	}
+
+	public void clear() {
+		this.synchronizedWithTransaction = false;
+		this.rollbackOnly = false;
+		this.deadline = null;
+	}
+
+	@Override
+	public void reset() {
+		clear();
+		this.referenceCount = 0;
+	}
+
+	@Override
+	public void unbound() {
+		this.isVoid = true;
+	}
+
+	@Override
+	public boolean isVoid() {
+		return this.isVoid;
+	}
+
+}

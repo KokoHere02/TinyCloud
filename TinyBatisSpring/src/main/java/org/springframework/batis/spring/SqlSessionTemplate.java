@@ -7,6 +7,7 @@ import java.lang.reflect.UndeclaredThrowableException;
 import java.util.List;
 
 import org.batis.session.Configuration;
+import org.batis.session.ExecutorType;
 import org.batis.session.SqlSession;
 import org.batis.session.SqlSessionFactory;
 
@@ -111,21 +112,41 @@ public class SqlSessionTemplate implements SqlSession {
 	private class SqlSessionInterceptor implements InvocationHandler {
 		@Override
 		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-			try (var sqlSession = sqlSessionFactory.openSession()) {
+			SqlSession sqlSession =
+				SqlSessionUtils.getSqlSession(sqlSessionFactory, ExecutorType.SIMPLE);
+			Throwable failure = null;
+			try {
 				Object result = method.invoke(sqlSession, args);
-				sqlSession.commit();
+				if (!SqlSessionUtils.isSqlSessionTransactional(sqlSession, sqlSessionFactory)) {
+					sqlSession.commit(true);
+				}
 				return result;
 			} catch (Throwable t) {
-				var unwrapped = t;
-				if (unwrapped instanceof InvocationTargetException) {
-					unwrapped = ((InvocationTargetException) unwrapped).getTargetException();
-				} else if (unwrapped instanceof UndeclaredThrowableException) {
-					unwrapped = ((UndeclaredThrowableException) unwrapped).getUndeclaredThrowable();
+				failure = unwrapThrowable(t);
+				throw failure;
+			} finally {
+				try {
+					SqlSessionUtils.closeSqlSession(sqlSession, sqlSessionFactory);
+				} catch (Throwable closeError) {
+					if (failure == null) {
+						throw closeError;
+					}
+					if (closeError != failure) {
+						failure.addSuppressed(closeError);
+					}
 				}
-				throw unwrapped;
 			}
 		}
 
+	}
+
+	private static Throwable unwrapThrowable(Throwable unwrapped) {
+		if (unwrapped instanceof InvocationTargetException) {
+			unwrapped = ((InvocationTargetException) unwrapped).getTargetException();
+		} else if (unwrapped instanceof UndeclaredThrowableException) {
+			unwrapped = ((UndeclaredThrowableException) unwrapped).getUndeclaredThrowable();
+		}
+		return unwrapped;
 	}
 
 }

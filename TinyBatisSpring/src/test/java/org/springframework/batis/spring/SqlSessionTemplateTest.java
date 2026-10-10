@@ -185,6 +185,47 @@ public class SqlSessionTemplateTest {
 		assertConnectionsClosed(0);
 	}
 
+	@Test
+	public void sqlFailureIsPreservedWhenClosingAlsoFails() throws Exception {
+		dataSource.closeFailure = new SQLException("Injected close failure");
+		RuntimeException error = assertThrows(RuntimeException.class,
+			() -> template.insert(id("insert"), Map.of("id", 1L, "name", "Duplicate")));
+		Throwable cause = error;
+		while (cause.getCause() != null) {
+			cause = cause.getCause();
+		}
+		assertTrue(cause instanceof SQLException);
+		assertEquals("23505", ((SQLException) cause).getSQLState());
+		assertEquals(1, error.getSuppressed().length);
+		assertSame(dataSource.closeFailure, error.getSuppressed()[0].getCause());
+		assertEquals("Alice", committedName(1));
+		assertConnectionsClosed(1);
+	}
+
+	@Test
+	public void commitFailureIsPreservedWhenClosingAlsoFails() throws Exception {
+		dataSource.commitFailure = new SQLException("Injected commit failure");
+		dataSource.closeFailure = new SQLException("Injected close failure");
+		RuntimeException error = assertThrows(RuntimeException.class,
+			() -> template.insert(id("insert"), Map.of("id", 3L, "name", "Carol")));
+		assertSame(dataSource.commitFailure, error.getCause());
+		assertEquals(1, error.getSuppressed().length);
+		assertSame(dataSource.closeFailure, error.getSuppressed()[0].getCause());
+		assertNull(committedName(3));
+		assertConnectionsClosed(1);
+	}
+
+	@Test
+	public void closeFailureIsPropagatedWhenOperationSucceeds() throws Exception {
+		dataSource.closeFailure = new SQLException("Injected close failure");
+		RuntimeException error = assertThrows(RuntimeException.class,
+			() -> template.insert(id("insert"), Map.of("id", 3L, "name", "Carol")));
+		assertSame(dataSource.closeFailure, error.getCause());
+		assertEquals(0, error.getSuppressed().length);
+		assertEquals("Carol", committedName(3));
+		assertConnectionsClosed(1);
+	}
+
 	private static String id(String method) {
 		return UserMapper.class.getName() + "." + method;
 	}
@@ -210,6 +251,7 @@ public class SqlSessionTemplateTest {
 		private int commits;
 		private int rollbacks;
 		private SQLException commitFailure;
+		private SQLException closeFailure;
 
 		TrackingDataSource(String url) {
 			super("org.h2.Driver", url);
@@ -221,6 +263,10 @@ public class SqlSessionTemplateTest {
 			connections.add(connection);
 			return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
 				new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+					if (method.getName().equals("close") && closeFailure != null) {
+						connection.close();
+						throw closeFailure;
+					}
 					if (method.getName().equals("commit")) {
 						if (commitFailure != null) {
 							throw commitFailure;

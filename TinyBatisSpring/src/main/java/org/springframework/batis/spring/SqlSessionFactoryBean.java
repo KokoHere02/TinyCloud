@@ -13,6 +13,7 @@ import org.batis.session.SqlSessionFactoryBuilder;
 
 import org.springframework.batis.logging.Logger;
 import org.springframework.batis.logging.LoggerFactory;
+import org.springframework.batis.transaction.SpringManagedTransactionFactory;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.io.Resource;
@@ -58,6 +59,7 @@ public class SqlSessionFactoryBean implements FactoryBean<SqlSessionFactory>, In
 	protected SqlSessionFactory buildSqlSessionFactory() throws Exception {
 		Configuration targetConfiguration =
 			configuration != null ? configuration : new Configuration();
+		targetConfiguration.setTransactionFactory(new SpringManagedTransactionFactory());
 		if (configLocation != null) {
 			try (InputStream input = configLocation.getInputStream()){
 				new XMLConfigBuilder(input, targetConfiguration).parse();

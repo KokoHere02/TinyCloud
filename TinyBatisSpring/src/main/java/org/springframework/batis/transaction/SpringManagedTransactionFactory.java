@@ -13,7 +13,7 @@ public class SpringManagedTransactionFactory implements TransactionFactory {
 
 	@Override
 	public Transaction newTransaction(DataSource dataSource, boolean autoCommit) {
-		return null;
+		return new SpringManagedTransaction(dataSource);
 	}
 
 }

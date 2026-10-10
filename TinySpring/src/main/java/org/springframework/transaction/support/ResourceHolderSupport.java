@@ -62,6 +62,10 @@ public abstract class ResourceHolderSupport implements ResourceHolder {
 		return (this.referenceCount > 0);
 	}
 
+	public void requested() {
+		this.referenceCount++;
+	}
+
 	private void checkTransactionTimeout(boolean deadlineReached) {
 		if (deadlineReached) {
 			setRollbackOnly();
@@ -89,6 +93,22 @@ public abstract class ResourceHolderSupport implements ResourceHolder {
 	@Override
 	public boolean isVoid() {
 		return this.isVoid;
+	}
+
+	public int getTimeToLiveInSeconds() {
+		double diff = ((double) getTimeToLiveInMillis()) / 1000;
+		int secs = (int) Math.ceil(diff);
+		checkTransactionTimeout(secs <= 0);
+		return secs;
+	}
+
+	public long getTimeToLiveInMillis() {
+		if (this.deadline == null) {
+			throw new IllegalStateException("No timeout specified for this resource holder");
+		}
+		long timeToLive = this.deadline.getTime() - System.currentTimeMillis();
+		checkTransactionTimeout(timeToLive <= 0);
+		return timeToLive;
 	}
 
 }

@@ -21,6 +21,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.junit.Assert.*;
@@ -277,6 +278,131 @@ public class DataSourceTransactionManagerTest {
 		status.setCompleted();
 		assertTrue(status.isCompleted());
 		assertTrue(new SimpleTransactionStatus().isNewTransaction());
+	}
+
+	@Test
+	public void afterCommitFailurePreservesCommittedDataAndStillCompletes() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		RuntimeException failure = new RuntimeException("afterCommit failed");
+		List<Integer> outcomes = new ArrayList<>();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() { throw failure; }
+			@Override
+			public void afterCompletion(int outcome) { outcomes.add(outcome); }
+		});
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(failure, error.getCause());
+		assertEquals(1, count());
+		assertEquals(1, commits);
+		assertEquals(0, rollbacks);
+		assertEquals(List.of(TransactionSynchronization.STATUS_COMMITTED), outcomes);
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void completionCallbackFailuresDoNotSkipOtherCallbacksOrRollbackCommit() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		List<String> events = new ArrayList<>();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void beforeCompletion() {
+				events.add("first before");
+				throw new AssertionError("beforeCompletion failed");
+			}
+			@Override
+			public void afterCompletion(int outcome) {
+				events.add("first after " + outcome);
+				throw new IllegalStateException("afterCompletion failed");
+			}
+		});
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void beforeCompletion() { events.add("second before"); }
+			@Override
+			public void afterCompletion(int outcome) { events.add("second after " + outcome); }
+		});
+		manager.commit(status);
+		assertEquals(List.of("first before", "second before", "first after 0", "second after 0"), events);
+		assertEquals(1, count());
+		assertEquals(0, rollbacks);
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void beforeCommitFailureRollsBackAndRunsCompletionExactlyOnce() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		RuntimeException failure = new RuntimeException("beforeCommit failed");
+		List<String> events = new ArrayList<>();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void beforeCommit(boolean readOnly) { throw failure; }
+		});
+		registerCompletionRecorder(events);
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(failure, error.getCause());
+		assertEquals(List.of("before", "after 1"), events);
+		assertEquals(0, commits);
+		assertEquals(1, rollbacks);
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void jdbcCommitFailureDoesNotRepeatBeforeCompletion() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		List<String> events = new ArrayList<>();
+		registerCompletionRecorder(events);
+		commitFailure = new SQLException("commit failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(commitFailure, error.getCause());
+		assertEquals(List.of("before", "after 1"), events);
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void failedCompensatingRollbackReportsUnknownOutcome() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		List<String> events = new ArrayList<>();
+		registerCompletionRecorder(events);
+		commitFailure = new SQLException("commit failed");
+		rollbackFailure = new SQLException("rollback failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertSame(commitFailure, error.getCause());
+		assertSame(rollbackFailure, error.getSuppressed()[0]);
+		assertEquals(List.of("before", "after 2"), events);
+		assertEquals(0, restores);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void explicitRollbackRunsOnlyCompletionCallbacks() throws Exception {
+		TransactionStatus status = manager.getTransaction();
+		insert(1);
+		List<String> events = new ArrayList<>();
+		registerCompletionRecorder(events);
+		manager.rollback(status);
+		assertEquals(List.of("before", "after 1"), events);
+		assertEquals(0, count());
+		assertCleaned(status);
+	}
+
+	private void registerCompletionRecorder(List<String> events) {
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void beforeCompletion() { events.add("before"); }
+			@Override
+			public void afterCommit() { events.add("committed"); }
+			@Override
+			public void afterCompletion(int outcome) { events.add("after " + outcome); }
+		});
 	}
 
 	private Connection connection() {

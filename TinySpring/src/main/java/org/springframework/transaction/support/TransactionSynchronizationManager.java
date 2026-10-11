@@ -54,16 +54,16 @@ public abstract class TransactionSynchronizationManager {
 		synchs.add(new TransactionSynchronization() {
 			@Override
 			public void resume() {
-				doUnbindResource(key);
-			}
-
-			@Override
-			public void suspend() {
 				Object existingValue = bindResource(key, value);
 				if (existingValue != null) {
 					throw new IllegalStateException(
 						"Unexpected value [" + existingValue + "] for key [" + key + "] bound on resume");
 				}
+			}
+
+			@Override
+			public void suspend() {
+				doUnbindResource(key);
 			}
 
 			@Override

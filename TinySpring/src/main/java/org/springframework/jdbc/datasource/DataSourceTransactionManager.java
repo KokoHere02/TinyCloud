@@ -2,8 +2,12 @@ package org.springframework.jdbc.datasource;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 
 import javax.sql.DataSource;
+
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -11,13 +15,16 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import static org.springframework.transaction.support.TransactionSynchronization.*;
 
 /**
  * @author hch
  * @date 2026/10/9
  */
 public class DataSourceTransactionManager implements PlatformTransactionManager, InitializingBean {
+	private static final Log LOGGER = LogFactory.getLog(DataSourceTransactionManager.class);
 
 	private DataSource dataSource;
 	private boolean enforceReadOnly = false;
@@ -75,13 +82,20 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			ConnectionHolder holder = new ConnectionHolder(connection, true);
 			holder.setSynchronizedWithTransaction(true);
 			TransactionSynchronizationManager.bindResource(source, holder);
+			TransactionSynchronizationManager.initSynchronization();
 			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit);
 		} catch (SQLException | RuntimeException error) {
 			if (connection != null) {
 				try {
-					connection.close();
-				} catch (SQLException | RuntimeException closeError) {
+					TransactionSynchronizationManager.unbindResourceIfPossible(source);
+				} catch ( RuntimeException closeError) {
 					error.addSuppressed(closeError);
+				} finally {
+					try {
+						connection.close();
+					} catch (SQLException | RuntimeException e) {
+						error.addSuppressed(e);
+					}
 				}
 			}
 			throw new TransactionException("Could not begin JDBC transaction", error);
@@ -129,33 +143,57 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	}
 
 	private void finish(JdbcTransactionStatus status, boolean rollback, boolean unexpectedRollback) {
+		List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
 		Connection connection = status.holder.getConnection();
 		TransactionException failure = null;
 		boolean resolved = false;
+		boolean beforeCompletionInvoked = false;
+		int completionStatus = STATUS_UNKNOWN;
 		try {
 			if (rollback) {
+				beforeCompletionInvoked = true;
+				triggerBeforeCompletion(synchronizations);
 				connection.rollback();
+				completionStatus = STATUS_ROLLED_BACK;
 			} else {
+				triggerBeforeCommit(synchronizations);
+				beforeCompletionInvoked = true;
+				triggerBeforeCompletion(synchronizations);
 				connection.commit();
+				completionStatus = STATUS_COMMITTED;
 			}
 			resolved = true;
 			if (unexpectedRollback) {
 				failure = new UnexpectedRollbackException("Transaction rolled back because a participating transaction marked it rollback-only");
 			}
-		} catch (SQLException | RuntimeException error) {
+		} catch (SQLException | RuntimeException | Error error) {
 			failure = new TransactionException(rollback
 				? "Could not roll back JDBC transaction" : "Could not commit JDBC transaction", error);
 			if (!rollback) {
 				try {
+					if (!beforeCompletionInvoked) {
+						triggerBeforeCompletion(synchronizations);
+					}
 					connection.rollback();
+					completionStatus = STATUS_ROLLED_BACK;
 					resolved = true;
-				} catch (SQLException | RuntimeException rollbackError) {
+				} catch (SQLException | RuntimeException | Error rollbackError) {
 					failure.addSuppressed(rollbackError);
 				}
 			}
 		} finally {
+			// JDBC completion is final: callback failures must never enter the rollback path.
+			if (completionStatus == STATUS_COMMITTED) {
+				try {
+					triggerAfterCommit(synchronizations);
+				} catch (RuntimeException | Error callbackError) {
+					failure = new TransactionException("Transaction committed but afterCommit callback failed", callbackError);
+				}
+			}
+			triggerAfterCompletion(synchronizations, completionStatus);
 			status.setCompleted();
 			TransactionSynchronizationManager.unbindResourceIfPossible(status.source);
+			TransactionSynchronizationManager.clearSynchronization();
 			status.holder.clear();
 			status.holder.unbound();
 			// Switching autoCommit to true may commit pending work. Never do it after a failed rollback.
@@ -175,6 +213,38 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		}
 		if (failure != null) {
 			throw failure;
+		}
+	}
+
+	private void triggerBeforeCommit(List<TransactionSynchronization> synchronizations) {
+		for (TransactionSynchronization synchronization : synchronizations) {
+			synchronization.beforeCommit(false);
+		}
+	}
+
+	private void triggerAfterCommit(List<TransactionSynchronization> synchronizations) {
+		for (TransactionSynchronization synchronization : synchronizations) {
+			synchronization.afterCommit();
+		}
+	}
+
+	private void triggerBeforeCompletion(List<TransactionSynchronization> synchronizations) {
+		for (TransactionSynchronization synchronization : synchronizations) {
+			try {
+				synchronization.beforeCompletion();
+			} catch (Throwable error) {
+				LOGGER.error("Transaction beforeCompletion callback failed", error);
+			}
+		}
+	}
+
+	private void triggerAfterCompletion(List<TransactionSynchronization> synchronizations, int status) {
+		for (TransactionSynchronization synchronization : synchronizations) {
+			try {
+				synchronization.afterCompletion(status);
+			} catch (Throwable error) {
+				LOGGER.error("Transaction afterCompletion callback failed", error);
+			}
 		}
 	}
 

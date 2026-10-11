@@ -263,7 +263,11 @@ public class SpringManagedTransactionIntegrationTest {
 		assertSame(connection, holder().getConnection());
 		assertFalse(connection.isClosed());
 		assertFalse(connection.getAutoCommit());
-		assertFalse("Session close must balance the connection acquisition", holder().isOpen());
+		if (TransactionSynchronizationManager.hasResource(factory)) {
+			assertTrue("The shared SqlSession retains its connection until transaction completion", holder().isOpen());
+		} else {
+			assertFalse("A directly released transaction must balance its connection acquisition", holder().isOpen());
+		}
 		assertEquals(1, dataSource.connections.size());
 		assertEquals(0, dataSource.commits);
 		assertEquals(0, dataSource.rollbacks);

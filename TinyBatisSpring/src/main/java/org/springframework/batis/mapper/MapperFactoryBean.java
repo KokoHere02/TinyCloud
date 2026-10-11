@@ -72,5 +72,4 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 		this.sqlSessionTemplate = new SqlSessionTemplate(sqlSessionFactory);
 	}
 
-
 }

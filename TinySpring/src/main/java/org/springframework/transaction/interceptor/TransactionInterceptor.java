@@ -1,6 +1,7 @@
 package org.springframework.transaction.interceptor;
 
 import java.lang.reflect.Method;
+import java.util.Objects;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
@@ -21,8 +22,12 @@ public class TransactionInterceptor implements MethodInterceptor {
 	public TransactionInterceptor(
 		AnnotationTransactionAttributeSource attributeSource,
 		PlatformTransactionManager transactionManager) {
-		this.attributeSource = attributeSource;
-		this.transactionManager = transactionManager;
+		this.attributeSource = Objects.requireNonNull(attributeSource, "Transaction attribute source must not be null");
+		this.transactionManager = Objects.requireNonNull(transactionManager, "Transaction manager must not be null");
+	}
+
+	public AnnotationTransactionAttributeSource getTransactionAttributeSource() {
+		return attributeSource;
 	}
 
 	@Override

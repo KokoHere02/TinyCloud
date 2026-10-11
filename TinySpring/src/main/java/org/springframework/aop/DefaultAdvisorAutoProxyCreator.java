@@ -40,11 +40,11 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 			return bean;
 		}
 
-		Collection<AspectJExpressionPointcutAdvisor> advisors = beanFactory.getBeansOfType(AspectJExpressionPointcutAdvisor.class).values();
+		Collection<PointcutAdvisor> advisors = beanFactory.getBeansOfType(PointcutAdvisor.class).values();
 		try {
 			ProxyFactory proxyFactory = new ProxyFactory();
 			proxyFactory.setProxyTargetClass(this.proxyTargetClass);
-			for (AspectJExpressionPointcutAdvisor advisor : advisors) {
+			for (PointcutAdvisor advisor : advisors) {
 				ClassFilter classFilter = advisor.getPointcut().getClassFilter();
 				if (classFilter.matches(bean.getClass())) {
 					TargetSource targetSource = new TargetSource(bean);

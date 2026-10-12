@@ -13,6 +13,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyValues;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.BeanFactoryAware;
+import org.springframework.beans.factory.FactoryBean;
 import org.springframework.beans.factory.config.InstantiationAwareBeanPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
@@ -63,7 +64,8 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 	}
 
 	private boolean isInfrastructureClass(Class<?> clazz) {
-		return Advice.class.isAssignableFrom(clazz) ||
+		return FactoryBean.class.isAssignableFrom(clazz) ||
+			Advice.class.isAssignableFrom(clazz) ||
 			Pointcut.class.isAssignableFrom(clazz) ||
 			Advisor.class.isAssignableFrom(clazz);
 	}

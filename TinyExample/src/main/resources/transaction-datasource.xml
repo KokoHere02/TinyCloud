@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <!-- 本地 MySQL 连接配置，事务管理器和 SqlSessionFactory 引用同一个 Bean。 -->
+    <bean id="dataSource" class="org.batis.datasource.UnpooledDataSource">
+        <property name="driver" value="com.mysql.cj.jdbc.Driver"/>
+        <property name="url" value="jdbc:mysql://localhost:3306/tiny_batis?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=Asia/Shanghai&amp;characterEncoding=utf8&amp;connectTimeout=5000&amp;socketTimeout=10000"/>
+        <property name="username" value="root"/>
+        <property name="password" value="root"/>
+    </bean>
+</beans>

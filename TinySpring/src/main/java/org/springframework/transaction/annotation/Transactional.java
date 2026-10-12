@@ -13,6 +13,8 @@ import java.lang.annotation.Target;
 @Inherited
 public @interface Transactional {
 
+	Propagation propagation() default Propagation.REQUIRED;
+
 	Class<? extends Throwable>[] rollbackFor() default {};
 
 	Class<? extends Throwable>[] noRollbackFor() default {};

@@ -18,6 +18,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -407,6 +408,120 @@ public class DataSourceTransactionManagerTest {
 
 	private Connection connection() {
 		return ((ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource)).getConnection();
+	}
+
+	private TransactionStatus requiresNew() {
+		return manager.getTransaction(new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() {
+				return PROPAGATION_REQUIRES_NEW;
+			}
+		});
+	}
+
+	@Test
+	public void requiresNewWithoutOuterTransactionCommitsAndCleansUp() throws Exception {
+		TransactionStatus status = requiresNew();
+		assertTrue(status.isNewTransaction());
+		insert(1);
+		manager.commit(status);
+		assertEquals(1, count());
+		assertCleaned(status);
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	}
+
+	@Test
+	public void requiresNewCommitSurvivesOuterRollbackAndRestoresResources() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		Object sessionKey = new Object();
+		Object outerSession = new Object();
+		TransactionSynchronizationManager.bindSynchronizedResource(sessionKey, outerSession);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		TransactionStatus inner = requiresNew();
+		Connection innerConnection = connection();
+		assertTrue(inner.isNewTransaction());
+		assertNotSame(original, innerConnection);
+		assertFalse(TransactionSynchronizationManager.hasResource(sessionKey));
+		assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
+		assertThrows(IllegalStateException.class, () -> manager.commit(outer));
+		insert(2);
+		manager.commit(inner);
+		assertTrue(innerConnection.isClosed());
+		assertSame(original, connection());
+		assertSame(outerSession, TransactionSynchronizationManager.getResource(sessionKey));
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		insert(1);
+		manager.rollback(outer);
+		assertEquals(1, count());
+		assertFalse(TransactionSynchronizationManager.hasResource(sessionKey));
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void requiresNewRollbackDoesNotMarkOuterRollbackOnly() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		TransactionStatus inner = requiresNew();
+		insert(2);
+		manager.rollback(inner);
+		assertSame(original, connection());
+		assertFalse(outer.isRollbackOnly());
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void requiresNewBeginFailureRestoresOuterConnectionAndCallbacks() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		Object key = new Object();
+		Object value = new Object();
+		TransactionSynchronizationManager.bindSynchronizedResource(key, value);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		beginFailure = new SQLException("inner begin failed");
+		assertThrows(TransactionException.class, this::requiresNew);
+		assertSame(original, connection());
+		assertSame(value, TransactionSynchronizationManager.getResource(key));
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		assertTrue(connections.get(1).isClosed());
+		beginFailure = null;
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedRequiresNewRestoresEachPreviousConnection() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection first = connection();
+		TransactionStatus middle = requiresNew();
+		Connection second = connection();
+		TransactionStatus inner = requiresNew();
+		assertNotSame(second, connection());
+		manager.commit(inner);
+		assertSame(second, connection());
+		manager.rollback(middle);
+		assertSame(first, connection());
+		manager.commit(outer);
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void requiresNewCompletionFailureStillRestoresOuter() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		TransactionStatus inner = requiresNew();
+		commitFailure = new SQLException("inner commit failed");
+		assertThrows(TransactionException.class, () -> manager.commit(inner));
+		assertSame(original, connection());
+		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		commitFailure = null;
+		manager.commit(outer);
+		assertCleaned(outer);
 	}
 
 	private void insert(int id) throws SQLException {

@@ -87,7 +87,7 @@ public class TransactionAttributeSourceAdvisorTest {
 		private int begins;
 		private int commits;
 		private int rollbacks;
-		public TransactionStatus getTransaction() { begins++; return new SimpleTransactionStatus(); }
+		public TransactionStatus getTransaction(org.springframework.transaction.TransactionDefinition definition) { begins++; return new SimpleTransactionStatus(); }
 		public void commit(TransactionStatus status) { commits++; }
 		public void rollback(TransactionStatus status) { rollbacks++; }
 	}

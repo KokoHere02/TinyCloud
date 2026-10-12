@@ -9,6 +9,7 @@ import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
 
 /**
  * @author hch
@@ -41,7 +42,7 @@ public class TransactionInterceptor implements MethodInterceptor {
 			return invocation.proceed();
 		}
 		TransactionStatus status =
-			transactionManager.getTransaction();
+			transactionManager.getTransaction(new DefaultTransactionDefinition());
 		Object result;
 		try {
 			result = invocation.proceed();

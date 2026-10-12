@@ -20,6 +20,7 @@ import org.springframework.batis.spring.SqlSessionTemplateTest.UserMapper;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -124,6 +125,35 @@ public class SqlSessionReuseTest {
 		assertNotSame(holder.getSqlSession(), nextHolder.getSqlSession());
 		manager.rollback(next);
 		assertCompleted(next, nextHolder, nextConnection, 1);
+	}
+
+	@Test
+	public void requiresNewUsesIndependentSessionAndRestoresOuterSession() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection outerConnection = transactionConnection();
+		assertEquals("Alice", mapper.findName(1));
+		SqlSessionHolder outerHolder = sessionHolder();
+		TransactionStatus inner = manager.getTransaction(new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return PROPAGATION_REQUIRES_NEW; }
+		});
+		Connection innerConnection = transactionConnection();
+		assertNotSame(outerConnection, innerConnection);
+		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		assertEquals(1, mapper.insert(2, "Inner"));
+		SqlSessionHolder innerHolder = sessionHolder();
+		assertNotSame(outerHolder, innerHolder);
+		manager.commit(inner);
+		assertTrue(innerConnection.isClosed());
+		assertEquals(1, factory.sessions.get(1).closeCalls);
+		assertSame(outerConnection, transactionConnection());
+		assertSame(outerHolder, sessionHolder());
+		assertEquals(0, factory.sessions.get(0).closeCalls);
+		assertEquals(1, mapper.insert(3, "Outer"));
+		manager.rollback(outer);
+		assertEquals("Inner", committedName(2));
+		assertNull(committedName(3));
+		assertCompleted(outer, outerHolder, outerConnection, 0);
 	}
 
 	@Test

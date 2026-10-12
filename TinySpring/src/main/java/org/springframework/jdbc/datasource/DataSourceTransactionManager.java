@@ -11,6 +11,7 @@ import org.apache.commons.logging.LogFactory;
 
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
@@ -62,43 +63,126 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	}
 
 	@Override
-	public TransactionStatus getTransaction() {
+	public TransactionStatus getTransaction(TransactionDefinition definition) {
+		TransactionDefinition def = (definition != null ? definition : TransactionDefinition.withDefaults());
+		int behavior = def.getPropagationBehavior();
+		if (behavior != TransactionDefinition.PROPAGATION_REQUIRED
+			&& behavior != TransactionDefinition.PROPAGATION_REQUIRES_NEW) {
+			throw new TransactionException("Unsupported propagation behavior: " + behavior);
+		}
 		DataSource source = obtainDataSource();
 		Object resource = TransactionSynchronizationManager.getResource(source);
+		ConnectionHolder existingHolder = null;
 		if (resource != null) {
 			if (!(resource instanceof ConnectionHolder holder) || !holder.isTransactionActive()) {
 				throw new TransactionException("Bound resource is not an active JDBC transaction");
 			}
-			return new JdbcTransactionStatus(this, source, holder, false, false);
+			if (behavior == TransactionDefinition.PROPAGATION_REQUIRED) {
+				return new JdbcTransactionStatus(this, source, holder, false, false, null);
+			}
+			existingHolder = holder;
 		}
-
+		// Save the outer context before binding a new connection on this thread.
+		SuspendedResourcesHolder suspended = suspend(source, existingHolder);
 		Connection connection = null;
+		boolean resourceBound = false;
+		boolean synchronizationInitialized = false;
 		try {
 			connection = source.getConnection();
 			boolean restoreAutoCommit = connection.getAutoCommit();
 			if (restoreAutoCommit) {
 				connection.setAutoCommit(false);
 			}
+
 			ConnectionHolder holder = new ConnectionHolder(connection, true);
 			holder.setSynchronizedWithTransaction(true);
 			TransactionSynchronizationManager.bindResource(source, holder);
+			resourceBound = true;
 			TransactionSynchronizationManager.initSynchronization();
-			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit);
-		} catch (SQLException | RuntimeException error) {
+			synchronizationInitialized = true;
+			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit, suspended);
+		} catch (SQLException | RuntimeException | Error error) {
+			if (synchronizationInitialized) {
+				TransactionSynchronizationManager.clearSynchronization();
+			}
+			if (resourceBound) {
+				TransactionSynchronizationManager.unbindResourceIfPossible(source);
+			}
 			if (connection != null) {
 				try {
-					TransactionSynchronizationManager.unbindResourceIfPossible(source);
-				} catch ( RuntimeException closeError) {
+					connection.close();
+				} catch (SQLException | RuntimeException | Error closeError) {
 					error.addSuppressed(closeError);
-				} finally {
-					try {
-						connection.close();
-					} catch (SQLException | RuntimeException e) {
-						error.addSuppressed(e);
-					}
 				}
 			}
+			try {
+				resume(source, suspended);
+			} catch (RuntimeException | Error resumeError) {
+				error.addSuppressed(resumeError);
+			}
 			throw new TransactionException("Could not begin JDBC transaction", error);
+		}
+	}
+
+	public TransactionStatus getTransaction() {
+		return getTransaction(null);
+	}
+
+	private SuspendedResourcesHolder suspend(DataSource source, ConnectionHolder holder) {
+		List<TransactionSynchronization> synchronizations = null;
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			synchronizations = TransactionSynchronizationManager.getSynchronizations();
+			int suspendedCount = 0;
+			try {
+				for (TransactionSynchronization synchronization : synchronizations) {
+					synchronization.suspend();
+					suspendedCount++;
+				}
+			} catch (RuntimeException | Error error) {
+				for (int i = suspendedCount - 1; i >= 0; i--) {
+					try {
+						synchronizations.get(i).resume();
+					} catch (RuntimeException | Error resumeError) {
+						error.addSuppressed(resumeError);
+					}
+				}
+				throw error;
+			}
+			TransactionSynchronizationManager.clearSynchronization();
+		}
+		if (holder != null) {
+			TransactionSynchronizationManager.unbindResource(source);
+		}
+		return holder == null && synchronizations == null
+			? null : new SuspendedResourcesHolder(synchronizations, holder);
+	}
+
+	private void resume(DataSource source, SuspendedResourcesHolder suspended) {
+		if (suspended == null) {
+			return;
+		}
+		if (suspended.connectionHolder != null) {
+			TransactionSynchronizationManager.bindResource(source, suspended.connectionHolder);
+		}
+		if (suspended.suspendedSynchronizations != null) {
+			TransactionSynchronizationManager.initSynchronization();
+			Throwable failure = null;
+			for (TransactionSynchronization synchronization : suspended.suspendedSynchronizations) {
+				try {
+					synchronization.resume();
+				} catch (RuntimeException | Error error) {
+					if (failure == null) {
+						failure = error;
+					} else {
+						failure.addSuppressed(error);
+					}
+				} finally {
+					TransactionSynchronizationManager.registerSynchronization(synchronization);
+				}
+			}
+			if (failure != null) {
+				throw new TransactionException("Could not resume transaction synchronization", failure);
+			}
 		}
 	}
 
@@ -208,12 +292,32 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 					connection.close();
 				} catch (SQLException | RuntimeException error) {
 					failure = cleanupFailure(failure, error);
+				} finally {
+					try {
+						resume(status.source, status.suspendedResources);
+					} catch (RuntimeException | Error error) {
+						failure = cleanupFailure(failure, error);
+					}
 				}
 			}
 		}
 		if (failure != null) {
 			throw failure;
 		}
+	}
+
+	// todo I'll add the rest later.
+	private TransactionStatus handleExistingTransaction(
+		TransactionDefinition definition, Object transaction
+	) {
+		if (definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_NEVER) {
+			throw new TransactionException(
+				"Existing transaction found for transaction marked with propagation 'never'");
+		}
+		if (definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_NOT_SUPPORTED) {
+			return null;
+		}
+		return null;
 	}
 
 	private void triggerBeforeCommit(List<TransactionSynchronization> synchronizations) {
@@ -248,7 +352,7 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		}
 	}
 
-	private TransactionException cleanupFailure(TransactionException failure, Exception error) {
+	private TransactionException cleanupFailure(TransactionException failure, Throwable error) {
 		if (failure == null) {
 			return new TransactionException("Could not clean up JDBC transaction", error);
 		}
@@ -263,20 +367,50 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		}
 	}
 
+	protected boolean isExistingTransaction(DataSource source) throws TransactionException {
+		Object resource =
+			TransactionSynchronizationManager.getResource(source);
+		return resource instanceof ConnectionHolder holder
+			&& holder.isTransactionActive();
+	}
+
+	protected static final class SuspendedResourcesHolder {
+
+		private final List<TransactionSynchronization> suspendedSynchronizations;
+		private final ConnectionHolder connectionHolder;
+
+		public SuspendedResourcesHolder(
+			List<TransactionSynchronization> suspendedSynchronizations,
+			ConnectionHolder connectionHolder
+		) {
+			this.suspendedSynchronizations = suspendedSynchronizations;
+			this.connectionHolder = connectionHolder;
+		}
+
+	}
+
 	private static class JdbcTransactionStatus extends SimpleTransactionStatus {
 		private final DataSourceTransactionManager manager;
 		private final DataSource source;
 		private final ConnectionHolder holder;
 		private final boolean restoreAutoCommit;
 		private final Thread thread = Thread.currentThread();
+		private final SuspendedResourcesHolder suspendedResources;
 
-		JdbcTransactionStatus(DataSourceTransactionManager manager, DataSource source,
-			ConnectionHolder holder, boolean newTransaction, boolean restoreAutoCommit) {
+		JdbcTransactionStatus(
+			DataSourceTransactionManager manager,
+			DataSource source,
+			ConnectionHolder holder,
+			boolean newTransaction,
+			boolean restoreAutoCommit,
+			SuspendedResourcesHolder suspendedResources
+		) {
 			super(newTransaction);
 			this.manager = manager;
 			this.source = source;
 			this.holder = holder;
 			this.restoreAutoCommit = restoreAutoCommit;
+			this.suspendedResources = suspendedResources;
 		}
 
 		boolean isLocalRollbackOnly() {

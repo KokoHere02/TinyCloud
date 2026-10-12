@@ -6,7 +6,7 @@ package org.springframework.transaction;
  */
 public interface PlatformTransactionManager extends TransactionManager {
 
-	TransactionStatus getTransaction();
+	TransactionStatus getTransaction(TransactionDefinition definition);
 
 	void commit(TransactionStatus status);
 

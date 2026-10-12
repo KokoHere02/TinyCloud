@@ -34,4 +34,13 @@ public interface TransactionDefinition {
 	default boolean isReadOnly() {
 		return false;
 	}
+
+	default String getName() {
+		return null;
+	}
+
+	static TransactionDefinition withDefaults() {
+		return StaticTransactionDefinition.INSTANCE;
+	}
+
 }

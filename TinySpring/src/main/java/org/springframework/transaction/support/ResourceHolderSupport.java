@@ -66,13 +66,6 @@ public abstract class ResourceHolderSupport implements ResourceHolder {
 		this.referenceCount++;
 	}
 
-	private void checkTransactionTimeout(boolean deadlineReached) {
-		if (deadlineReached) {
-			setRollbackOnly();
-			throw new RuntimeException("Transaction timed out: deadline was " + this.deadline);
-		}
-	}
-
 	public void clear() {
 		this.synchronizedWithTransaction = false;
 		this.rollbackOnly = false;
@@ -109,6 +102,13 @@ public abstract class ResourceHolderSupport implements ResourceHolder {
 		long timeToLive = this.deadline.getTime() - System.currentTimeMillis();
 		checkTransactionTimeout(timeToLive <= 0);
 		return timeToLive;
+	}
+
+	private void checkTransactionTimeout(boolean deadlineReached) {
+		if (deadlineReached) {
+			setRollbackOnly();
+			throw new RuntimeException("Transaction timed out: deadline was " + this.deadline);
+		}
 	}
 
 }

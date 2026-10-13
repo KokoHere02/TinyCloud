@@ -66,7 +66,13 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public TransactionStatus getTransaction(TransactionDefinition definition) {
 		TransactionDefinition def = (definition != null ? definition : TransactionDefinition.withDefaults());
+		boolean readOnly = def.isReadOnly();
+		int isolationLevel = def.getIsolationLevel();
 		int behavior = def.getPropagationBehavior();
+		int timeout = def.getTimeout();
+		if (timeout < TransactionDefinition.TIMEOUT_DEFAULT) {
+			throw new TransactionException("Invalid transaction timeout: " + timeout);
+		}
 		if (behavior != TransactionDefinition.PROPAGATION_REQUIRED
 			&& behavior != TransactionDefinition.PROPAGATION_REQUIRES_NEW
 			&& behavior != TransactionDefinition.PROPAGATION_NESTED) {
@@ -80,11 +86,29 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 				throw new TransactionException("Bound resource is not an active JDBC transaction");
 			}
 			if (behavior == TransactionDefinition.PROPAGATION_REQUIRED) {
-				return new JdbcTransactionStatus(this, source, holder, false, false, null, null);
+				return new JdbcTransactionStatus(
+					this,
+					source,
+					holder,
+					false,
+					false,
+					null,
+					null,
+					readOnly,
+					isolationLevel);
 			} else if (behavior == TransactionDefinition.PROPAGATION_NESTED) {
 				try {
 					Savepoint savepoint = holder.getConnection().setSavepoint();
-					return new JdbcTransactionStatus(this, source, holder, false, false, null, savepoint);
+					return new JdbcTransactionStatus(
+						this,
+						source,
+						holder,
+						false,
+						false,
+						null,
+						savepoint,
+						readOnly,
+						isolationLevel);
 				} catch (SQLException | RuntimeException | Error error) {
 					throw new TransactionException("Could not create JDBC savepoint for nested transaction", error);
 				}
@@ -96,20 +120,47 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		Connection connection = null;
 		boolean resourceBound = false;
 		boolean synchronizationInitialized = false;
+		boolean previousReadOnly = false;
+		int previousIsolation = TransactionDefinition.ISOLATION_DEFAULT;
+		boolean readOnlyChanged = false;
+		boolean isolationChanged = false;
 		try {
 			connection = source.getConnection();
+			previousReadOnly = connection.isReadOnly();
+			previousIsolation = connection.getTransactionIsolation();
+			if (previousReadOnly != readOnly) {
+				readOnlyChanged = true;
+				connection.setReadOnly(readOnly);
+			}
+			if (isolationLevel != TransactionDefinition.ISOLATION_DEFAULT
+				&& isolationLevel != previousIsolation) {
+				isolationChanged = true;
+				connection.setTransactionIsolation(isolationLevel);
+			}
 			boolean restoreAutoCommit = connection.getAutoCommit();
 			if (restoreAutoCommit) {
 				connection.setAutoCommit(false);
 			}
 
 			ConnectionHolder holder = new ConnectionHolder(connection, true);
+			if (timeout != TransactionDefinition.TIMEOUT_DEFAULT) {
+				holder.setTimeoutInSeconds(timeout);
+			}
 			holder.setSynchronizedWithTransaction(true);
 			TransactionSynchronizationManager.bindResource(source, holder);
 			resourceBound = true;
 			TransactionSynchronizationManager.initSynchronization();
 			synchronizationInitialized = true;
-			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit, suspended, null);
+			return new JdbcTransactionStatus(
+				this,
+				source,
+				holder,
+				true,
+				restoreAutoCommit,
+				suspended,
+				null,
+				previousReadOnly,
+				previousIsolation);
 		} catch (SQLException | RuntimeException | Error error) {
 			if (synchronizationInitialized) {
 				TransactionSynchronizationManager.clearSynchronization();
@@ -118,6 +169,21 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 				TransactionSynchronizationManager.unbindResourceIfPossible(source);
 			}
 			if (connection != null) {
+				// Setters may change connection state before reporting a failure.
+				if (isolationChanged) {
+					try {
+						connection.setTransactionIsolation(previousIsolation);
+					} catch (SQLException | RuntimeException | Error restoreError) {
+						error.addSuppressed(restoreError);
+					}
+				}
+				if (readOnlyChanged) {
+					try {
+						connection.setReadOnly(previousReadOnly);
+					} catch (SQLException | RuntimeException | Error restoreError) {
+						error.addSuppressed(restoreError);
+					}
+				}
 				try {
 					connection.close();
 				} catch (SQLException | RuntimeException | Error closeError) {
@@ -198,6 +264,22 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public void commit(TransactionStatus status) {
 		JdbcTransactionStatus transaction = checkedStatus(status);
+		ConnectionHolder holder = transaction.getHolder();
+		if (holder.hasTimeout()) {
+			try {
+				holder.getTimeToLiveInMillis();
+			} catch (RuntimeException timeoutError) {
+				// 超时检查已经将共享 holder 标记为 rollback-only。
+				try {
+					rollback(transaction);
+				} catch (RuntimeException | Error rollbackError) {
+					timeoutError.addSuppressed(rollbackError);
+				}
+				throw new TransactionException(
+					"Transaction timed out before commit", timeoutError);
+			}
+		}
+
 		if (transaction.hasSavepoint()) {
 			finishSavepoint(transaction, transaction.isLocalRollbackOnly());
 			return;
@@ -274,13 +356,14 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		boolean beforeCompletionInvoked = false;
 		int completionStatus = STATUS_UNKNOWN;
 		try {
+			boolean readOnly = connection.isReadOnly();
 			if (rollback) {
 				beforeCompletionInvoked = true;
 				triggerBeforeCompletion(synchronizations);
 				connection.rollback();
 				completionStatus = STATUS_ROLLED_BACK;
 			} else {
-				triggerBeforeCommit(synchronizations);
+				triggerBeforeCommit(synchronizations, readOnly);
 				beforeCompletionInvoked = true;
 				triggerBeforeCompletion(synchronizations);
 				connection.commit();
@@ -322,10 +405,26 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			status.holder.unbound();
 			// Switching autoCommit to true may commit pending work. Never do it after a failed rollback.
 			try {
-				if (resolved && status.restoreAutoCommit) {
-					connection.setAutoCommit(true);
+				if (resolved) {
+					try {
+						if (status.restoreAutoCommit) {
+							connection.setAutoCommit(true);
+						}
+					} catch (SQLException | RuntimeException error) {
+						failure = cleanupFailure(failure, error);
+					}
+					try {
+						connection.setTransactionIsolation(status.previousIsolation);
+					} catch (SQLException | RuntimeException error) {
+						failure = cleanupFailure(failure, error);
+					}
+					try {
+						connection.setReadOnly(status.previousReadOnly);
+					} catch (SQLException | RuntimeException error) {
+						failure = cleanupFailure(failure, error);
+					}
 				}
-			} catch (SQLException | RuntimeException error) {
+			} catch (RuntimeException error) {
 				failure = cleanupFailure(failure, error);
 			} finally {
 				try {
@@ -346,23 +445,9 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		}
 	}
 
-	// todo I'll add the rest later.
-	private TransactionStatus handleExistingTransaction(
-		TransactionDefinition definition, Object transaction
-	) {
-		if (definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_NEVER) {
-			throw new TransactionException(
-				"Existing transaction found for transaction marked with propagation 'never'");
-		}
-		if (definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_NOT_SUPPORTED) {
-			return null;
-		}
-		return null;
-	}
-
-	private void triggerBeforeCommit(List<TransactionSynchronization> synchronizations) {
+	private void triggerBeforeCommit(List<TransactionSynchronization> synchronizations ,boolean readOnly) {
 		for (TransactionSynchronization synchronization : synchronizations) {
-			synchronization.beforeCommit(false);
+			synchronization.beforeCommit(readOnly);
 		}
 	}
 
@@ -437,6 +522,8 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		private final Thread thread = Thread.currentThread();
 		private final SuspendedResourcesHolder suspendedResources;
 		private final Savepoint savepoint;
+		private final boolean previousReadOnly;
+		private final int previousIsolation;
 
 		JdbcTransactionStatus(
 			DataSourceTransactionManager manager,
@@ -445,7 +532,9 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			boolean newTransaction,
 			boolean restoreAutoCommit,
 			SuspendedResourcesHolder suspendedResources,
-			Savepoint savepoint
+			Savepoint savepoint,
+			boolean previousReadOnly,
+			int previousIsolation
 		) {
 			super(newTransaction);
 			this.manager = manager;
@@ -454,6 +543,8 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			this.restoreAutoCommit = restoreAutoCommit;
 			this.suspendedResources = suspendedResources;
 			this.savepoint = savepoint;
+			this.previousReadOnly = previousReadOnly;
+			this.previousIsolation = previousIsolation;
 		}
 
 		public ConnectionHolder getHolder() {

@@ -40,6 +40,10 @@ public class DataSourceTransactionManagerTest {
 	private SQLException savepointFailure;
 	private SQLException restoreFailure;
 	private SQLException closeFailure;
+	private SQLException isolationSetupFailure;
+	private SQLException isolationRestoreFailure;
+	private SQLException readOnlyRestoreFailure;
+	private final List<String> connectionEvents = new ArrayList<>();
 	private boolean initialAutoCommit = true;
 	private int commits;
 	private int rollbacks;
@@ -533,6 +537,200 @@ public class DataSourceTransactionManagerTest {
 		});
 	}
 
+	private TransactionDefinition readOnlySerializable(int propagation) {
+		return new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return propagation; }
+			@Override
+			public int getIsolationLevel() { return ISOLATION_SERIALIZABLE; }
+			@Override
+			public boolean isReadOnly() { return true; }
+		};
+	}
+
+	private TransactionDefinition timed(int propagation, int seconds) {
+		return new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return propagation; }
+			@Override
+			public int getTimeout() { return seconds; }
+		};
+	}
+
+	@Test
+	public void commitRestoresConnectionAttributesAndReportsReadOnlyToCallbacks() throws Exception {
+		TransactionStatus status = manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED));
+		assertTrue(connection().isReadOnly());
+		assertEquals(Connection.TRANSACTION_SERIALIZABLE, connection().getTransactionIsolation());
+		List<Boolean> flags = new ArrayList<>();
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void beforeCommit(boolean readOnly) { flags.add(readOnly); }
+		});
+		manager.commit(status);
+		assertEquals(List.of(true), flags);
+		assertEquals(List.of("readOnly=true", "isolation=8", "isolation=2", "readOnly=false", "close"), connectionEvents);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void rollbackRestoresConnectionAttributes() throws Exception {
+		TransactionStatus status = manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED));
+		manager.rollback(status);
+		assertEquals(List.of("readOnly=true", "isolation=8", "isolation=2", "readOnly=false", "close"), connectionEvents);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void expiredCommitRollsBackWritesAndCleansResources() throws Exception {
+		TransactionStatus status = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		insert(1);
+		ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		holder.setTimeoutInMillis(-1); // Deterministic expiry without sleeping.
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertEquals("Transaction timed out before commit", error.getMessage());
+		assertEquals(0, count());
+		assertEquals(0, commits);
+		assertEquals(1, rollbacks);
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertCleaned(status);
+	}
+
+	@Test
+	public void timeoutRollbackFailureIsSuppressedAndStillCleansResources() throws Exception {
+		TransactionStatus status = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		((ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource)).setTimeoutInMillis(-1);
+		rollbackFailure = new SQLException("timeout rollback failed");
+		TransactionException error = assertThrows(TransactionException.class, () -> manager.commit(status));
+		assertEquals(1, error.getCause().getSuppressed().length);
+		assertSame(rollbackFailure, error.getCause().getSuppressed()[0].getCause());
+		assertEquals(0, restores);
+		assertCleaned(status);
+	}
+
+	@Test
+	public void participantsKeepOuterDeadlineAndConnectionAttributes() throws Exception {
+		TransactionStatus outer = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		Object deadline = holder.getDeadline();
+		TransactionStatus required = manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED));
+		assertSame(deadline, holder.getDeadline());
+		assertFalse(connection().isReadOnly());
+		assertEquals(Connection.TRANSACTION_READ_COMMITTED, connection().getTransactionIsolation());
+		manager.commit(required);
+		TransactionStatus nested = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_NESTED, 120));
+		assertSame(deadline, holder.getDeadline());
+		manager.commit(nested);
+		manager.commit(outer);
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void expiredParticipatingCommitLeavesCleanupToOuterTransaction() throws Exception {
+		TransactionStatus outer = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		TransactionStatus inner = manager.getTransaction();
+		ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		holder.setTimeoutInMillis(-1);
+		assertThrows(TransactionException.class, () -> manager.commit(inner));
+		assertTrue(inner.isCompleted());
+		assertFalse(outer.isCompleted());
+		assertTrue(outer.isRollbackOnly());
+		assertFalse(connection().isClosed());
+		manager.rollback(outer);
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void expiredRequiresNewCommitRestoresUnexpiredOuterDeadline() throws Exception {
+		TransactionStatus outer = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		ConnectionHolder outerHolder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		Object deadline = outerHolder.getDeadline();
+		TransactionStatus inner = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRES_NEW, 120));
+		ConnectionHolder innerHolder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		assertNotSame(outerHolder, innerHolder);
+		assertNotSame(deadline, innerHolder.getDeadline());
+		innerHolder.setTimeoutInMillis(-1);
+		assertThrows(TransactionException.class, () -> manager.commit(inner));
+		assertSame(outerHolder, TransactionSynchronizationManager.getResource(dataSource));
+		assertSame(deadline, outerHolder.getDeadline());
+		assertFalse(outer.isRollbackOnly());
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void invalidTimeoutIsRejectedBeforeAcquiringConnection() {
+		assertThrows(TransactionException.class,
+			() -> manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, -2)));
+		assertTrue(connections.isEmpty());
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	}
+
+	@Test
+	public void beginFailureRestoresChangedConnectionAttributesBeforeClose() {
+		beginFailure = new SQLException("begin failed");
+		TransactionException error = assertThrows(TransactionException.class,
+			() -> manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED)));
+		assertSame(beginFailure, error.getCause());
+		assertEquals(List.of("readOnly=true", "isolation=8", "isolation=2", "readOnly=false", "close"),
+			connectionEvents);
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	}
+
+	@Test
+	public void partialIsolationSetupFailureRestoresBothAttributes() {
+		isolationSetupFailure = new SQLException("isolation setup failed");
+		TransactionException error = assertThrows(TransactionException.class,
+			() -> manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED)));
+		assertSame(isolationSetupFailure, error.getCause());
+		assertEquals(List.of("readOnly=true", "isolation=8", "isolation=2", "readOnly=false", "close"),
+			connectionEvents);
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+	}
+
+	@Test
+	public void failedAttributeRestorationStillClosesAndPreservesOriginalFailure() {
+		beginFailure = new SQLException("begin failed");
+		isolationRestoreFailure = new SQLException("isolation restore failed");
+		readOnlyRestoreFailure = new SQLException("read-only restore failed");
+		closeFailure = new SQLException("close failed");
+		TransactionException error = assertThrows(TransactionException.class,
+			() -> manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED)));
+		assertSame(beginFailure, error.getCause());
+		assertArrayEquals(new Throwable[]{isolationRestoreFailure, readOnlyRestoreFailure, closeFailure},
+			beginFailure.getSuppressed());
+		assertEquals("close", connectionEvents.getLast());
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	}
+
+	@Test
+	public void requiresNewBeginFailureRestoresAttributesAndOuterContext() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		Object key = new Object();
+		Object value = new Object();
+		TransactionSynchronizationManager.bindSynchronizedResource(key, value);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		connectionEvents.clear();
+		beginFailure = new SQLException("inner begin failed");
+		assertThrows(TransactionException.class,
+			() -> manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRES_NEW)));
+		assertEquals(List.of("readOnly=true", "isolation=8", "isolation=2", "readOnly=false", "close"),
+			connectionEvents);
+		assertSame(original, connection());
+		assertSame(value, TransactionSynchronizationManager.getResource(key));
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		beginFailure = null;
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
 	@Test
 	public void nestedWithoutOuterTransactionStartsAndCompletesPhysicalTransaction() throws Exception {
 		TransactionStatus committed = nested();
@@ -734,11 +932,32 @@ public class DataSourceTransactionManagerTest {
 
 	private Connection trackedConnection() throws SQLException {
 		Connection connection = database.getConnection();
+		connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
 		connection.setAutoCommit(initialAutoCommit);
 		connections.add(connection);
+		// H2 treats readOnly as a hint; emulate a driver that retains the flag.
+		boolean[] readOnlyState = {false};
 		return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
 			new Class<?>[]{Connection.class}, (proxy, method, args) -> {
 				switch (method.getName()) {
+					case "isReadOnly" -> { return readOnlyState[0]; }
+					case "setReadOnly" -> {
+						boolean value = (Boolean) args[0];
+						connectionEvents.add("readOnly=" + value);
+						if (!value && readOnlyRestoreFailure != null) throw readOnlyRestoreFailure;
+						readOnlyState[0] = value;
+					}
+					case "setTransactionIsolation" -> {
+						int value = (Integer) args[0];
+						connectionEvents.add("isolation=" + value);
+						if (value == Connection.TRANSACTION_SERIALIZABLE && isolationSetupFailure != null) {
+							connection.setTransactionIsolation(value);
+							throw isolationSetupFailure;
+						}
+						if (value == Connection.TRANSACTION_READ_COMMITTED && isolationRestoreFailure != null) {
+							throw isolationRestoreFailure;
+						}
+					}
 					case "setAutoCommit" -> {
 						if ((Boolean) args[0]) {
 							restores++;
@@ -762,6 +981,7 @@ public class DataSourceTransactionManagerTest {
 						if (savepointFailure != null) throw savepointFailure;
 					}
 					case "close" -> {
+						connectionEvents.add("close");
 						connection.close();
 						if (closeFailure != null) throw closeFailure;
 						return null;

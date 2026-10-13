@@ -166,6 +166,13 @@ public final class SqlSessionUtils {
 			}
 		}
 
+		@Override
+		public void savepointRollback(Object savepoint) {
+			if (holderActive) {
+				holder.getSqlSession().clearLocalCache();
+			}
+		}
+
 	}
 
 }

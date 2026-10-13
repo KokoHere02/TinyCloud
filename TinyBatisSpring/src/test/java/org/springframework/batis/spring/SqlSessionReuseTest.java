@@ -157,6 +157,71 @@ public class SqlSessionReuseTest {
 	}
 
 	@Test
+	public void nestedRollbackKeepsOuterSessionAndOuterWrites() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection connection = transactionConnection();
+		mapper.insert(2, "Outer");
+		SqlSessionHolder holder = sessionHolder();
+		TransactionStatus inner = nested();
+		mapper.insert(3, "Inner");
+		manager.rollback(inner);
+		assertSame(connection, transactionConnection());
+		assertSame(holder, sessionHolder());
+		assertEquals(0, factory.sessions.get(0).closeCalls);
+		assertFalse(outer.isRollbackOnly());
+		assertEquals("Outer", mapper.findName(2));
+		assertNull(mapper.findName(3));
+		manager.commit(outer);
+		assertEquals("Outer", committedName(2));
+		assertNull(committedName(3));
+		assertCompleted(outer, holder, connection, 0);
+	}
+
+	@Test
+	public void nestedCommitSharesSessionAndRemainsSubjectToOuterRollback() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection connection = transactionConnection();
+		mapper.insert(2, "Outer");
+		SqlSessionHolder holder = sessionHolder();
+		TransactionStatus inner = nested();
+		mapper.insert(3, "Inner");
+		manager.commit(inner);
+		assertSame(holder, sessionHolder());
+		assertEquals(1, factory.sessions.size());
+		assertEquals(0, factory.sessions.get(0).closeCalls);
+		assertNull(committedName(2));
+		assertNull(committedName(3));
+		manager.rollback(outer);
+		assertNull(committedName(2));
+		assertNull(committedName(3));
+		assertCompleted(outer, holder, connection, 0);
+	}
+
+	@Test
+	public void nestedRollbackMustDiscardCachedValuesFromRolledBackWrites() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection connection = transactionConnection();
+		mapper.rename(1, "Outer");
+		SqlSessionHolder holder = sessionHolder();
+		TransactionStatus inner = nested();
+		mapper.rename(1, "Inner");
+		assertEquals("Inner", mapper.findName(1)); // Populate the session cache before rollback.
+		manager.rollback(inner);
+		assertSame(holder, sessionHolder());
+		assertEquals("Outer", mapper.findName(1));
+		manager.commit(outer);
+		assertEquals("Outer", committedName(1));
+		assertCompleted(outer, holder, connection, 0);
+	}
+
+	private TransactionStatus nested() {
+		return manager.getTransaction(new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return PROPAGATION_NESTED; }
+		});
+	}
+
+	@Test
 	public void participantCompletionKeepsOuterSessionBoundAndOpen() throws Exception {
 		TransactionStatus outer = manager.getTransaction();
 		Connection connection = transactionConnection();

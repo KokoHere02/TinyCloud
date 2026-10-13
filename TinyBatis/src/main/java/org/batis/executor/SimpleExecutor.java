@@ -54,6 +54,7 @@ public class SimpleExecutor implements Executor {
 
 		try (PreparedStatement prepare = handler.prepare(conn)){
 			handler.parameterize(prepare);
+			applyTransactionTimeout(prepare);
 			return handler.update(prepare);
 		} catch (Exception e) {
 			throw new RuntimeException("Failed to execute update."  + mappedStatement.getId(), e);
@@ -73,6 +74,11 @@ public class SimpleExecutor implements Executor {
 			boundSql.getSql(),
 			values
 		);
+		try {
+			transaction.getTimeout();
+		} catch (SQLException e) {
+			throw new RuntimeException(e);
+		}
 		if (localCache.containsKey(key)) {
 			return (List<T>) localCache.get(key);
 		}
@@ -88,6 +94,7 @@ public class SimpleExecutor implements Executor {
 			PreparedStatement preparedStatement = handler.prepare(conn);
 			) {
 			handler.parameterize(preparedStatement);
+			applyTransactionTimeout(preparedStatement);
 			List<T> result = handler.query(preparedStatement);
 			localCache.put(key, result);
 			return result;
@@ -147,4 +154,10 @@ public class SimpleExecutor implements Executor {
 		localCache.clear();
 	}
 
+	private void applyTransactionTimeout(PreparedStatement statement) throws SQLException {
+		Integer timeout = transaction.getTimeout();
+		if (timeout != null) {
+			statement.setQueryTimeout(timeout);
+		}
+	}
 }

@@ -2,6 +2,7 @@ package org.springframework.jdbc.datasource;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.util.List;
 
 import javax.sql.DataSource;
@@ -67,7 +68,8 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		TransactionDefinition def = (definition != null ? definition : TransactionDefinition.withDefaults());
 		int behavior = def.getPropagationBehavior();
 		if (behavior != TransactionDefinition.PROPAGATION_REQUIRED
-			&& behavior != TransactionDefinition.PROPAGATION_REQUIRES_NEW) {
+			&& behavior != TransactionDefinition.PROPAGATION_REQUIRES_NEW
+			&& behavior != TransactionDefinition.PROPAGATION_NESTED) {
 			throw new TransactionException("Unsupported propagation behavior: " + behavior);
 		}
 		DataSource source = obtainDataSource();
@@ -78,7 +80,14 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 				throw new TransactionException("Bound resource is not an active JDBC transaction");
 			}
 			if (behavior == TransactionDefinition.PROPAGATION_REQUIRED) {
-				return new JdbcTransactionStatus(this, source, holder, false, false, null);
+				return new JdbcTransactionStatus(this, source, holder, false, false, null, null);
+			} else if (behavior == TransactionDefinition.PROPAGATION_NESTED) {
+				try {
+					Savepoint savepoint = holder.getConnection().setSavepoint();
+					return new JdbcTransactionStatus(this, source, holder, false, false, null, savepoint);
+				} catch (SQLException | RuntimeException | Error error) {
+					throw new TransactionException("Could not create JDBC savepoint for nested transaction", error);
+				}
 			}
 			existingHolder = holder;
 		}
@@ -100,7 +109,7 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			resourceBound = true;
 			TransactionSynchronizationManager.initSynchronization();
 			synchronizationInitialized = true;
-			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit, suspended);
+			return new JdbcTransactionStatus(this, source, holder, true, restoreAutoCommit, suspended, null);
 		} catch (SQLException | RuntimeException | Error error) {
 			if (synchronizationInitialized) {
 				TransactionSynchronizationManager.clearSynchronization();
@@ -189,6 +198,10 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public void commit(TransactionStatus status) {
 		JdbcTransactionStatus transaction = checkedStatus(status);
+		if (transaction.hasSavepoint()) {
+			finishSavepoint(transaction, transaction.isLocalRollbackOnly());
+			return;
+		}
 		if (!transaction.isNewTransaction()) {
 			if (transaction.isLocalRollbackOnly()) {
 				transaction.holder.setRollbackOnly();
@@ -203,12 +216,39 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public void rollback(TransactionStatus status) {
 		JdbcTransactionStatus transaction = checkedStatus(status);
+		if (transaction.hasSavepoint()) {
+			finishSavepoint(transaction, true);
+			return;
+		}
 		if (!transaction.isNewTransaction()) {
 			transaction.holder.setRollbackOnly();
 			transaction.setCompleted();
 			return;
 		}
 		finish(transaction, true, false);
+	}
+
+	private void finishSavepoint(JdbcTransactionStatus transaction, boolean rollback) {
+		String operation = rollback ? "roll back to" : "release";
+		try {
+			Connection connection = transaction.holder.getConnection();
+			if (rollback) {
+				for (TransactionSynchronization synchronization :
+					TransactionSynchronizationManager.getSynchronizations()) {
+					synchronization.savepointRollback(transaction.getSavepoint());
+				}
+				connection.rollback(transaction.getSavepoint());
+			}
+			operation = "release";
+			connection.releaseSavepoint(transaction.getSavepoint());
+		} catch (SQLException | RuntimeException | Error error) {
+			// A failed savepoint operation makes committing the outer transaction unsafe.
+			transaction.holder.setRollbackOnly();
+			throw new TransactionException("Could not " + operation
+				+ " JDBC savepoint for nested transaction; outer transaction marked rollback-only", error);
+		} finally {
+			transaction.setCompleted();
+		}
 	}
 
 	private JdbcTransactionStatus checkedStatus(TransactionStatus status) {
@@ -396,6 +436,7 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		private final boolean restoreAutoCommit;
 		private final Thread thread = Thread.currentThread();
 		private final SuspendedResourcesHolder suspendedResources;
+		private final Savepoint savepoint;
 
 		JdbcTransactionStatus(
 			DataSourceTransactionManager manager,
@@ -403,7 +444,8 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			ConnectionHolder holder,
 			boolean newTransaction,
 			boolean restoreAutoCommit,
-			SuspendedResourcesHolder suspendedResources
+			SuspendedResourcesHolder suspendedResources,
+			Savepoint savepoint
 		) {
 			super(newTransaction);
 			this.manager = manager;
@@ -411,11 +453,25 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			this.holder = holder;
 			this.restoreAutoCommit = restoreAutoCommit;
 			this.suspendedResources = suspendedResources;
+			this.savepoint = savepoint;
+		}
+
+		public ConnectionHolder getHolder() {
+			return holder;
+		}
+
+		public Savepoint getSavepoint() {
+			return savepoint;
 		}
 
 		boolean isLocalRollbackOnly() {
 			return super.isRollbackOnly();
 		}
+
+		public boolean hasSavepoint() {
+			return this.savepoint != null;
+		}
+
 
 		@Override
 		public boolean isRollbackOnly() {

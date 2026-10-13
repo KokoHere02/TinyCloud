@@ -36,6 +36,8 @@ public class DataSourceTransactionManagerTest {
 	private SQLException beginFailure;
 	private SQLException commitFailure;
 	private SQLException rollbackFailure;
+	private SQLException releaseSavepointFailure;
+	private SQLException savepointFailure;
 	private SQLException restoreFailure;
 	private SQLException closeFailure;
 	private boolean initialAutoCommit = true;
@@ -524,6 +526,190 @@ public class DataSourceTransactionManagerTest {
 		assertCleaned(outer);
 	}
 
+	private TransactionStatus nested() {
+		return manager.getTransaction(new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return PROPAGATION_NESTED; }
+		});
+	}
+
+	@Test
+	public void nestedWithoutOuterTransactionStartsAndCompletesPhysicalTransaction() throws Exception {
+		TransactionStatus committed = nested();
+		assertTrue(committed.isNewTransaction());
+		insert(1);
+		manager.commit(committed);
+		assertEquals(1, count());
+		assertCleaned(committed);
+		TransactionStatus rolledBack = nested();
+		assertTrue(rolledBack.isNewTransaction());
+		insert(2);
+		manager.rollback(rolledBack);
+		assertEquals(1, count());
+		assertCleaned(rolledBack);
+	}
+
+	@Test
+	public void nestedCommitIsStillUndoneByOuterRollback() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		insert(1);
+		TransactionStatus inner = nested();
+		insert(2);
+		manager.commit(inner);
+		manager.rollback(outer);
+		assertEquals(0, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void multipleNestedSavepointsRollBackOnlyTheirOwnScopes() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		insert(1);
+		TransactionStatus middle = nested();
+		insert(2);
+		TransactionStatus inner = nested();
+		insert(3);
+		manager.rollback(inner);
+		try (var statement = connection().createStatement();
+			 var result = statement.executeQuery("SELECT COUNT(*) FROM entries")) {
+			result.next();
+			assertEquals(2, result.getInt(1));
+		}
+		manager.rollback(middle);
+		insert(4);
+		manager.commit(outer);
+		assertEquals(2, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedCompletionDefersTransactionCallbacksUntilOuterCompletion() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		List<String> events = new ArrayList<>();
+		registerCompletionRecorder(events);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		TransactionStatus inner = nested();
+		manager.rollback(inner);
+		assertTrue(events.isEmpty());
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		assertFalse(outer.isCompleted());
+		manager.commit(outer);
+		assertEquals(List.of("before", "committed", "after 0"), events);
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedSavepointCreationFailurePreservesCauseAndOuterTransaction() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		insert(1);
+		savepointFailure = new SQLException("savepoint creation failed");
+		TransactionException error = assertThrows(TransactionException.class, this::nested);
+		assertEquals("Could not create JDBC savepoint for nested transaction", error.getMessage());
+		assertSame(savepointFailure, error.getCause());
+		assertSame(original, connection());
+		assertFalse(outer.isRollbackOnly());
+		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		savepointFailure = null;
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedCommitWaitsForOuterCommit() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		insert(1);
+		TransactionStatus inner = nested();
+		insert(2);
+		manager.commit(inner);
+		assertTrue(inner.isCompleted());
+		assertFalse(inner.isNewTransaction());
+		assertSame(original, connection());
+		assertFalse(original.isClosed());
+		assertEquals(0, commits);
+		assertEquals(0, count());
+		assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+		manager.commit(outer);
+		assertEquals(2, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedRollbackAndLocalRollbackOnlyKeepOuterCommittable() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		insert(1);
+		TransactionStatus first = nested();
+		insert(2);
+		manager.rollback(first);
+		assertTrue(first.isCompleted());
+		assertFalse(outer.isRollbackOnly());
+		TransactionStatus second = nested();
+		insert(3);
+		second.setRollbackOnly();
+		manager.commit(second);
+		assertTrue(second.isCompleted());
+		assertFalse(outer.isRollbackOnly());
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nestedRollbackFailureCompletesStatusAndPreventsOuterCommit() throws Exception {
+		assertNestedCompletionFailure(false, false);
+	}
+
+	@Test
+	public void nestedLocalRollbackOnlyFailureCompletesStatusAndPreventsOuterCommit() throws Exception {
+		assertNestedCompletionFailure(true, false);
+	}
+
+	@Test
+	public void nestedCommitReleaseFailureCompletesStatusAndPreventsOuterCommit() throws Exception {
+		assertNestedCompletionFailure(true, true);
+	}
+
+	@Test
+	public void nestedRollbackReleaseFailureCompletesStatusAndPreventsOuterCommit() throws Exception {
+		assertNestedCompletionFailure(false, true);
+	}
+
+	private void assertNestedCompletionFailure(boolean commit, boolean release) throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		insert(1);
+		TransactionStatus inner = nested();
+		insert(2);
+		SQLException failure = new SQLException("savepoint operation failed");
+		if (release) {
+			releaseSavepointFailure = failure;
+		} else {
+			rollbackFailure = failure;
+			if (commit) inner.setRollbackOnly();
+		}
+		TransactionException error = assertThrows(TransactionException.class, () -> {
+			if (commit) manager.commit(inner);
+			else manager.rollback(inner);
+		});
+		assertSame(failure, error.getCause());
+		assertEquals("Could not " + (release ? "release" : "roll back to")
+			+ " JDBC savepoint for nested transaction; outer transaction marked rollback-only",
+			error.getMessage());
+		assertTrue(inner.isCompleted());
+		assertTrue(outer.isRollbackOnly());
+		assertSame(original, connection());
+		assertFalse(original.isClosed());
+		assertThrows(IllegalStateException.class, () -> manager.commit(inner));
+		rollbackFailure = null;
+		releaseSavepointFailure = null;
+		assertThrows(UnexpectedRollbackException.class, () -> manager.commit(outer));
+		assertEquals(0, count());
+		assertCleaned(outer);
+	}
+
 	private void insert(int id) throws SQLException {
 		try (var statement = connection().prepareStatement("INSERT INTO entries VALUES (?)")) {
 			statement.setInt(1, id);
@@ -568,6 +754,12 @@ public class DataSourceTransactionManagerTest {
 					case "rollback" -> {
 						rollbacks++;
 						if (rollbackFailure != null) throw rollbackFailure;
+					}
+					case "releaseSavepoint" -> {
+						if (releaseSavepointFailure != null) throw releaseSavepointFailure;
+					}
+					case "setSavepoint" -> {
+						if (savepointFailure != null) throw savepointFailure;
 					}
 					case "close" -> {
 						connection.close();

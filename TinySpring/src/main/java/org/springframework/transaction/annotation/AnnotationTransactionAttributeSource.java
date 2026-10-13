@@ -23,26 +23,34 @@ public class AnnotationTransactionAttributeSource {
 		}
 		Transactional tx = specificMethod.getAnnotation(Transactional.class);
 		if (tx != null) {
-			return new DefaultTransactionAttribute(tx.rollbackFor(), tx.noRollbackFor());
+			return builderAttribute(tx);
 		}
 
 		tx = targetClass.getAnnotation(Transactional.class);
 		if (tx != null) {
-			return new DefaultTransactionAttribute(tx.rollbackFor(), tx.noRollbackFor());
+			return builderAttribute(tx);
 		}
 
 		if (!specificMethod.equals(method)) {
 			tx = method.getAnnotation(Transactional.class);
 			if (tx != null) {
-				return new DefaultTransactionAttribute(tx.rollbackFor(), tx.noRollbackFor());
+				return builderAttribute(tx);
 			}
 		}
-		tx = method.getDeclaringClass()
-			.getAnnotation(Transactional.class);
 		tx = method.getDeclaringClass().getAnnotation(Transactional.class);
 		return tx != null
-			? new DefaultTransactionAttribute(tx.rollbackFor(), tx.noRollbackFor())
+			? builderAttribute(tx)
 			: null;
+	}
+
+	private static DefaultTransactionAttribute builderAttribute(Transactional tx) {
+		return new DefaultTransactionAttribute(
+			tx.rollbackFor(),
+			tx.noRollbackFor(),
+			tx.isolation(),
+			tx.propagation(),
+			tx.readOnly(),
+			tx.timeout());
 	}
 
 }

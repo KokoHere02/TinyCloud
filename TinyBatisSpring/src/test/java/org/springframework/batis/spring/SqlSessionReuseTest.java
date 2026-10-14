@@ -221,6 +221,93 @@ public class SqlSessionReuseTest {
 		});
 	}
 
+	private TransactionStatus propagation(int behavior) {
+		return manager.getTransaction(new TransactionDefinition() {
+			@Override
+			public int getPropagationBehavior() { return behavior; }
+		});
+	}
+
+	@Test
+	public void supportsAndMandatoryReuseOuterSqlSessionUntilOuterRollback() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection connection = transactionConnection();
+		mapper.insert(2, "Outer");
+		SqlSessionHolder holder = sessionHolder();
+		TransactionStatus mandatory = propagation(TransactionDefinition.PROPAGATION_MANDATORY);
+		mapper.insert(3, "Mandatory");
+		manager.commit(mandatory);
+		TransactionStatus supports = propagation(TransactionDefinition.PROPAGATION_SUPPORTS);
+		mapper.insert(4, "Supports");
+		manager.commit(supports);
+		assertSame(holder, sessionHolder());
+		assertEquals(1, factory.sessions.size());
+		assertEquals(0, factory.sessions.get(0).closeCalls);
+		manager.rollback(outer);
+		assertNull(committedName(2));
+		assertNull(committedName(3));
+		assertNull(committedName(4));
+		assertCompleted(outer, holder, connection, 0);
+	}
+
+	@Test
+	public void nonTransactionalPropagationUsesSeparateSessionsAndKeepsAutoCommittedWrites() throws Exception {
+		int id = 2;
+		for (int behavior : new int[]{TransactionDefinition.PROPAGATION_SUPPORTS,
+			TransactionDefinition.PROPAGATION_NEVER, TransactionDefinition.PROPAGATION_NOT_SUPPORTED}) {
+			TransactionStatus status = propagation(behavior);
+			mapper.insert(id, "Committed");
+			assertEquals("Committed", mapper.findName(id));
+			manager.rollback(status); // Cannot undo already committed nontransactional writes.
+			assertEquals("Committed", committedName(id++));
+			assertFalse(TransactionSynchronizationManager.hasResource(factory));
+			assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+			assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		}
+		assertEquals(6, factory.sessions.size());
+		for (SessionRecord session : factory.sessions) assertEquals(1, session.closeCalls);
+	}
+
+	@Test
+	public void notSupportedCommitRestoresSessionAndItsWritesSurviveOuterRollback() throws Exception {
+		assertNotSupportedSessionRestoration(false);
+	}
+
+	@Test
+	public void notSupportedRollbackRestoresSessionAndCannotUndoItsWrites() throws Exception {
+		assertNotSupportedSessionRestoration(true);
+	}
+
+	private void assertNotSupportedSessionRestoration(boolean rollback) throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection connection = transactionConnection();
+		mapper.insert(2, "Outer");
+		SqlSessionHolder holder = sessionHolder();
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		TransactionStatus inner = propagation(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		mapper.insert(3, "Independent");
+		assertEquals("Independent", mapper.findName(3));
+		assertEquals(3, factory.sessions.size());
+		assertEquals(1, factory.sessions.get(1).closeCalls);
+		assertEquals(1, factory.sessions.get(2).closeCalls);
+		assertFalse(TransactionSynchronizationManager.hasResource(factory));
+		if (rollback) manager.rollback(inner);
+		else manager.commit(inner);
+		assertSame(connection, transactionConnection());
+		assertSame(holder, sessionHolder());
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		assertEquals(0, factory.sessions.get(0).closeCalls);
+		assertFalse(outer.isRollbackOnly());
+		assertEquals("Outer", mapper.findName(2));
+		manager.rollback(outer);
+		assertNull(committedName(2));
+		assertEquals("Independent", committedName(3));
+		assertCompleted(outer, holder, connection, 0);
+	}
+
 	@Test
 	public void participantCompletionKeepsOuterSessionBoundAndOpen() throws Exception {
 		TransactionStatus outer = manager.getTransaction();

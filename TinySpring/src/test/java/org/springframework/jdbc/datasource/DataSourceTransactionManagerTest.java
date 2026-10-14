@@ -557,6 +557,160 @@ public class DataSourceTransactionManagerTest {
 		};
 	}
 
+	private TransactionStatus propagation(int behavior) {
+		return manager.getTransaction(timed(behavior, TransactionDefinition.TIMEOUT_DEFAULT));
+	}
+
+	@Test
+	public void mandatoryWithoutTransactionRejectsBeforeAcquiringConnection() {
+		assertThrows(TransactionException.class, () -> propagation(TransactionDefinition.PROPAGATION_MANDATORY));
+		assertTrue(connections.isEmpty());
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+	}
+
+	@Test
+	public void mandatoryCommitParticipatesWithoutCompletingOuterTransaction() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Connection original = connection();
+		TransactionStatus inner = propagation(TransactionDefinition.PROPAGATION_MANDATORY);
+		assertFalse(inner.isNewTransaction());
+		assertSame(original, connection());
+		insert(1);
+		manager.commit(inner);
+		assertTrue(inner.isCompleted());
+		assertFalse(outer.isCompleted());
+		assertEquals(0, commits);
+		assertEquals(0, count());
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void mandatoryAndSupportsRollbackMarkSharedTransactionRollbackOnly() throws Exception {
+		for (int behavior : new int[]{TransactionDefinition.PROPAGATION_MANDATORY, TransactionDefinition.PROPAGATION_SUPPORTS}) {
+			TransactionStatus outer = manager.getTransaction();
+			TransactionStatus inner = propagation(behavior);
+			assertFalse(inner.isNewTransaction());
+			insert(1);
+			manager.rollback(inner);
+			assertTrue(outer.isRollbackOnly());
+			assertTrue(inner.isCompleted());
+			assertThrows(UnexpectedRollbackException.class, () -> manager.commit(outer));
+			assertEquals(0, count());
+			assertCleaned(outer);
+		}
+	}
+
+	@Test
+	public void neverRejectsExistingTransactionWithoutChangingItsResources() throws Exception {
+		TransactionStatus outer = manager.getTransaction();
+		Object holder = TransactionSynchronizationManager.getResource(dataSource);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		assertThrows(TransactionException.class, () -> propagation(TransactionDefinition.PROPAGATION_NEVER));
+		assertSame(holder, TransactionSynchronizationManager.getResource(dataSource));
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		assertFalse(outer.isRollbackOnly());
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void nonTransactionalStatusesCompleteWithoutConnectionsOrSynchronization() {
+		for (int behavior : new int[]{TransactionDefinition.PROPAGATION_NEVER,
+			TransactionDefinition.PROPAGATION_SUPPORTS, TransactionDefinition.PROPAGATION_NOT_SUPPORTED}) {
+			for (boolean rollback : new boolean[]{false, true}) {
+				TransactionStatus status = propagation(behavior);
+				assertFalse(status.isNewTransaction());
+				assertFalse(status.isRollbackOnly());
+				assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+				assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+				if (rollback) { status.setRollbackOnly(); manager.rollback(status); }
+				else manager.commit(status);
+				assertTrue(status.isCompleted());
+				assertThrows(IllegalStateException.class, () -> manager.commit(status));
+				assertThrows(IllegalStateException.class, () -> manager.rollback(status));
+			}
+		}
+		assertTrue(connections.isEmpty());
+		assertEquals(0, commits);
+		assertEquals(0, rollbacks);
+	}
+
+	@Test
+	public void nonTransactionalStatusRejectsForeignManagerAndOtherThread() throws Exception {
+		TransactionStatus status = propagation(TransactionDefinition.PROPAGATION_NEVER);
+		DataSourceTransactionManager other = new DataSourceTransactionManager(dataSource);
+		assertThrows(IllegalArgumentException.class, () -> other.commit(status));
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			executor.submit(() -> assertThrows(IllegalStateException.class, () -> manager.rollback(status))).get();
+		} finally {
+			executor.shutdownNow();
+		}
+		assertFalse(status.isCompleted());
+		manager.commit(status);
+	}
+
+	@Test
+	public void supportsCommitUsesOuterConnectionAndDeadline() throws Exception {
+		TransactionStatus outer = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		Object deadline = holder.getDeadline();
+		TransactionStatus inner = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_SUPPORTS, 120));
+		assertSame(holder, TransactionSynchronizationManager.getResource(dataSource));
+		assertSame(deadline, holder.getDeadline());
+		insert(1);
+		manager.commit(inner);
+		assertEquals(0, commits);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
+	@Test
+	public void notSupportedCommitRestoresOuterResources() throws Exception {
+		assertNotSupportedRestoration(false);
+	}
+
+	@Test
+	public void notSupportedRollbackRestoresOuterResourcesWithoutMarkingOuter() throws Exception {
+		assertNotSupportedRestoration(true);
+	}
+
+	private void assertNotSupportedRestoration(boolean rollback) throws Exception {
+		TransactionStatus outer = manager.getTransaction(timed(TransactionDefinition.PROPAGATION_REQUIRED, 60));
+		ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+		Object deadline = holder.getDeadline();
+		Object key = new Object();
+		Object value = new Object();
+		TransactionSynchronizationManager.bindSynchronizedResource(key, value);
+		List<TransactionSynchronization> callbacks = TransactionSynchronizationManager.getSynchronizations();
+		TransactionStatus inner = propagation(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+		assertFalse(TransactionSynchronizationManager.hasResource(dataSource));
+		assertFalse(TransactionSynchronizationManager.hasResource(key));
+		assertFalse(TransactionSynchronizationManager.isSynchronizationActive());
+		assertFalse(holder.getConnection().isClosed());
+		assertEquals(1, connections.size());
+		if (rollback) manager.rollback(inner);
+		else manager.commit(inner);
+		assertTrue(inner.isCompleted());
+		assertSame(holder, TransactionSynchronizationManager.getResource(dataSource));
+		assertSame(deadline, holder.getDeadline());
+		assertSame(value, TransactionSynchronizationManager.getResource(key));
+		assertEquals(callbacks, TransactionSynchronizationManager.getSynchronizations());
+		assertFalse(outer.isRollbackOnly());
+		assertEquals(0, commits);
+		assertEquals(0, rollbacks);
+		insert(1);
+		manager.commit(outer);
+		assertEquals(1, count());
+		assertCleaned(outer);
+	}
+
 	@Test
 	public void commitRestoresConnectionAttributesAndReportsReadOnlyToCallbacks() throws Exception {
 		TransactionStatus status = manager.getTransaction(readOnlySerializable(TransactionDefinition.PROPAGATION_REQUIRED));

@@ -16,6 +16,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -75,7 +76,11 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		}
 		if (behavior != TransactionDefinition.PROPAGATION_REQUIRED
 			&& behavior != TransactionDefinition.PROPAGATION_REQUIRES_NEW
-			&& behavior != TransactionDefinition.PROPAGATION_NESTED) {
+			&& behavior != TransactionDefinition.PROPAGATION_NESTED
+		  && behavior != TransactionDefinition.PROPAGATION_MANDATORY
+			&& behavior != TransactionDefinition.PROPAGATION_NEVER
+			&& behavior !=  TransactionDefinition.PROPAGATION_SUPPORTS
+			&& behavior != TransactionDefinition.PROPAGATION_NOT_SUPPORTED) {
 			throw new TransactionException("Unsupported propagation behavior: " + behavior);
 		}
 		DataSource source = obtainDataSource();
@@ -85,7 +90,11 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 			if (!(resource instanceof ConnectionHolder holder) || !holder.isTransactionActive()) {
 				throw new TransactionException("Bound resource is not an active JDBC transaction");
 			}
-			if (behavior == TransactionDefinition.PROPAGATION_REQUIRED) {
+			if (behavior == TransactionDefinition.PROPAGATION_NEVER) {
+				throw new TransactionException("NEVER cannot participate in transactions.");
+			}
+			if (behavior == TransactionDefinition.PROPAGATION_REQUIRED || behavior == TransactionDefinition.PROPAGATION_MANDATORY
+			|| behavior == TransactionDefinition.PROPAGATION_SUPPORTS) {
 				return new JdbcTransactionStatus(
 					this,
 					source,
@@ -112,8 +121,38 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 				} catch (SQLException | RuntimeException | Error error) {
 					throw new TransactionException("Could not create JDBC savepoint for nested transaction", error);
 				}
+			} else if (behavior == TransactionDefinition.PROPAGATION_NOT_SUPPORTED) {
+					SuspendedResourcesHolder suspended = suspend(source, holder);
+					return new JdbcTransactionStatus(
+						this,
+						source,
+						null,
+						false,
+						false,
+						suspended,
+						null,
+						readOnly,
+						isolationLevel);
 			}
 			existingHolder = holder;
+		} else  {
+			if (behavior == TransactionDefinition.PROPAGATION_MANDATORY) {
+				throw new TransactionException("MANDATORY Must join an existing transaction.");
+			} else if (behavior == TransactionDefinition.PROPAGATION_NEVER
+				|| behavior == TransactionDefinition.PROPAGATION_SUPPORTS
+				|| behavior == TransactionDefinition.PROPAGATION_NOT_SUPPORTED) {
+				return new JdbcTransactionStatus(
+					this,
+					source,
+					null,
+					false,
+					false,
+					null,
+					null,
+					readOnly,
+					TransactionDefinition.ISOLATION_DEFAULT
+				);
+			}
 		}
 		// Save the outer context before binding a new connection on this thread.
 		SuspendedResourcesHolder suspended = suspend(source, existingHolder);
@@ -264,6 +303,11 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public void commit(TransactionStatus status) {
 		JdbcTransactionStatus transaction = checkedStatus(status);
+		if (transaction.holder == null) {
+			transaction.setCompleted();
+			resume(transaction.source, transaction.suspendedResources);
+			return;
+		}
 		ConnectionHolder holder = transaction.getHolder();
 		if (holder.hasTimeout()) {
 			try {
@@ -298,6 +342,12 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 	@Override
 	public void rollback(TransactionStatus status) {
 		JdbcTransactionStatus transaction = checkedStatus(status);
+		if (transaction.holder == null) {
+			transaction.setCompleted();
+			resume(transaction.source, transaction.suspendedResources);
+			return;
+		}
+
 		if (transaction.hasSavepoint()) {
 			finishSavepoint(transaction, true);
 			return;
@@ -340,10 +390,17 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 		if (transaction.isCompleted()) {
 			throw new IllegalStateException("Transaction is already completed");
 		}
-		if (transaction.thread != Thread.currentThread()
-			|| TransactionSynchronizationManager.getResource(transaction.source) != transaction.holder
-			|| !transaction.holder.isTransactionActive()) {
-			throw new IllegalStateException("Transaction is not active on the current thread");
+		if (transaction.thread != Thread.currentThread()) {
+			throw new IllegalStateException(
+				"Transaction status belongs to another thread");
+		}
+
+		if (transaction.holder != null
+			&& (TransactionSynchronizationManager.getResource(transaction.source)
+			!= transaction.holder
+			|| !transaction.holder.isTransactionActive())) {
+			throw new IllegalStateException(
+				"Transaction is not active on the current thread");
 		}
 		return transaction;
 	}
@@ -566,7 +623,8 @@ public class DataSourceTransactionManager implements PlatformTransactionManager,
 
 		@Override
 		public boolean isRollbackOnly() {
-			return super.isRollbackOnly() || holder.isRollbackOnly();
+			return super.isRollbackOnly()
+				|| (holder != null && holder.isRollbackOnly());
 		}
 	}
 

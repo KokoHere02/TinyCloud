@@ -6,10 +6,12 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventMulticaster;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.ConfigurationClassParser;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.SimpleApplicationEventMulticaster;
@@ -38,6 +40,8 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 		beanFactory.addBeanPostProcessor(new ApplicationContextAwareProcessor(this));
 
+		processConfigurationImports(beanFactory);
+
 		invokeBeanFactoryPostProcessors(beanFactory);
 
 		registerBeanPostProcessors(beanFactory);
@@ -59,6 +63,21 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	protected abstract void refreshBeanFactory() throws BeansException;
 
 	public abstract ConfigurableListableBeanFactory getBeanFactory();
+
+	protected void processConfigurationImports(
+		ConfigurableListableBeanFactory beanFactory) {
+
+		if (!(beanFactory instanceof BeanDefinitionRegistry registry)) {
+			throw new BeansException("BeanFactory does not support registration");
+		}
+
+		ConfigurationClassParser parser = new ConfigurationClassParser();
+
+		for (String name : beanFactory.getBeanDefinitionsName()) {
+			Class<?> type = beanFactory.getBeanDefinition(name).getBeanClass();
+			parser.process(type, registry);
+		}
+	}
 
 	protected void invokeBeanFactoryPostProcessors(ConfigurableListableBeanFactory beanFactory) {
 		Map<String, BeanFactoryPostProcessor> beansOfType = beanFactory.getBeansOfType(BeanFactoryPostProcessor.class);

@@ -26,9 +26,13 @@ import org.springframework.beans.factory.config.BeanReference;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.ConnectionHolder;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.junit.Assert.*;
@@ -76,6 +80,7 @@ public class TransactionalAutoProxyIntegrationTest {
         registerService("inner", InnerService.class, false);
         registerService("service", ServiceImpl.class, true);
         registerService("classService", ClassAnnotatedService.class, false);
+        registerService("propagationService", PropagationService.class, false);
         beanFactory.registerBeanDefinition("plainBean", new BeanDefinition(PlainBean.class));
         service = beanFactory.getBean(Service.class);
     }
@@ -203,6 +208,96 @@ public class TransactionalAutoProxyIntegrationTest {
             return result.getInt(1);
         } catch (SQLException exception) {
             throw new AssertionError(exception);
+        }
+    }
+
+    @Test
+    public void mandatoryProxyRejectsCallWithoutTransactionBeforeBusinessWrites() {
+        PropagationCalls calls = beanFactory.getBean(PropagationCalls.class);
+        assertThrows(TransactionException.class, calls::mandatory);
+        assertEquals(0, count(dataSource));
+    }
+
+    @Test
+    public void mandatoryAndSupportsProxiesParticipateInOuterTransaction() throws Exception {
+        DataSourceTransactionManager manager = new DataSourceTransactionManager(dataSource);
+        PropagationCalls calls = beanFactory.getBean(PropagationCalls.class);
+        TransactionStatus outer = manager.getTransaction();
+        calls.mandatory();
+        calls.supports();
+        assertEquals(0, count(dataSource));
+        manager.commit(outer);
+        assertEquals(2, count(dataSource));
+    }
+
+    @Test
+    public void neverProxyRejectsExistingTransactionAndPreservesOuter() throws Exception {
+        DataSourceTransactionManager manager = new DataSourceTransactionManager(dataSource);
+        TransactionStatus outer = manager.getTransaction();
+        Object holder = TransactionSynchronizationManager.getResource(dataSource);
+        assertThrows(TransactionException.class, () -> beanFactory.getBean(PropagationCalls.class).never());
+        assertSame(holder, TransactionSynchronizationManager.getResource(dataSource));
+        assertFalse(outer.isRollbackOnly());
+        manager.commit(outer);
+        assertEquals(0, count(dataSource));
+    }
+
+    @Test
+    public void neverAndSupportsWithoutTransactionAutoCommitWrites() throws Exception {
+        PropagationCalls calls = beanFactory.getBean(PropagationCalls.class);
+        calls.never();
+        calls.supports();
+        assertEquals(2, count(dataSource));
+    }
+
+    @Test
+    public void notSupportedProxyKeepsWritesAfterOuterRollback() throws Exception {
+        assertNotSupportedProxyRestoration(false);
+    }
+
+    @Test
+    public void notSupportedBusinessExceptionRestoresOuterAndKeepsAutoCommittedWrite() throws Exception {
+        assertNotSupportedProxyRestoration(true);
+    }
+
+    private void assertNotSupportedProxyRestoration(boolean fail) throws Exception {
+        DataSourceTransactionManager manager = new DataSourceTransactionManager(dataSource);
+        TransactionStatus outer = manager.getTransaction();
+        ConnectionHolder holder = (ConnectionHolder) TransactionSynchronizationManager.getResource(dataSource);
+        try (var statement = holder.getConnection().createStatement()) {
+            statement.executeUpdate("INSERT INTO entries VALUES (1)");
+        }
+        PropagationCalls calls = beanFactory.getBean(PropagationCalls.class);
+        if (fail) assertThrows(IllegalStateException.class, () -> calls.notSupported(true));
+        else calls.notSupported(false);
+        assertSame(holder, TransactionSynchronizationManager.getResource(dataSource));
+        assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
+        assertFalse(outer.isRollbackOnly());
+        assertEquals(1, count(dataSource));
+        manager.rollback(outer);
+        assertEquals(1, count(dataSource));
+    }
+
+    public interface PropagationCalls {
+        void mandatory() throws SQLException;
+        void never() throws SQLException;
+        void supports() throws SQLException;
+        void notSupported(boolean fail) throws SQLException;
+    }
+
+    public static class PropagationService extends JdbcService implements PropagationCalls {
+        @Transactional(propagation = Propagation.MANDATORY)
+        public void mandatory() throws SQLException { insert(7, true); }
+        @Transactional(propagation = Propagation.NEVER)
+        public void never() throws SQLException { insert(8, false); }
+        @Transactional(propagation = Propagation.SUPPORTS)
+        public void supports() throws SQLException {
+            insert(9, TransactionSynchronizationManager.isSynchronizationActive());
+        }
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        public void notSupported(boolean fail) throws SQLException {
+            insert(10, false);
+            if (fail) throw new IllegalStateException("nontransactional business failure");
         }
     }
 

@@ -21,4 +21,7 @@ import org.springframework.context.annotation.Import;
 public @interface MapperScan {
 
 	String[] basePackages() default {};
+
+	String sqlSessionFactoryRef() default "sqlSessionFactory";
+
 }

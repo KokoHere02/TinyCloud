@@ -1,11 +1,5 @@
 package org.springframework.batis.annotation;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Set;
-
 import org.springframework.batis.mapper.MapperScannerConfigurer;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -24,28 +18,30 @@ public class MapperScannerRegistrar implements ImportBeanDefinitionRegistrar {
 		if (scans.length == 0) {
 			return;
 		}
-		Set<String> packages = new LinkedHashSet<>();
-		for (MapperScan mapperScan : scans) {
-			String[] declaredPackages = mapperScan.basePackages();
-			if (declaredPackages.length == 0) {
-				packages.add(importingClass.getPackageName());
-			} else {
-				Collections.addAll(packages, declaredPackages);
+		for (int index = 0; index < scans.length; index++) {
+			MapperScan scan = scans[index];
+
+			String[] packages = scan.basePackages();
+			if (packages.length == 0) {
+				packages = new String[]{importingClass.getPackageName()};
 			}
-		}
-		String[] basePackage = packages.toArray(new String[0]);
-		if (basePackage.length == 0) {
-			basePackage = new String[]{importingClass.getPackageName()};
-		}
-		BeanDefinition definition =
-			new BeanDefinition(MapperScannerConfigurer.class);
 
-		definition.getPropertyValues().addPropertyValue(
-			new PropertyValue("basePackages", basePackage));
+			BeanDefinition definition =
+				new BeanDefinition(MapperScannerConfigurer.class);
 
-		registry.registerBeanDefinition(
-			importingClass.getName() + ".mapperScannerConfigurer",
-			definition);
+			definition.getPropertyValues().addPropertyValue(
+				new PropertyValue("basePackages", packages));
+
+			definition.getPropertyValues().addPropertyValue(
+				new PropertyValue(
+					"sqlSessionFactoryBeanName",
+					scan.sqlSessionFactoryRef()));
+
+			String beanName = importingClass.getName()
+				+ ".mapperScannerConfigurer#" + index;
+
+			registry.registerBeanDefinition(beanName, definition);
+		}
 	}
 
 }

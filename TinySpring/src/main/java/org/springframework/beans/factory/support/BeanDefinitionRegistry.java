@@ -12,4 +12,5 @@ public interface BeanDefinitionRegistry {
 
 	boolean containsBeanDefinition(String beanName);
 
+	BeanDefinition getBeanDefinition(String beanName);
 }

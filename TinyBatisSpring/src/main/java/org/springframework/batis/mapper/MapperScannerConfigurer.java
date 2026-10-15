@@ -13,12 +13,22 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 
 	private String[] basePackages;
 
+	private String sqlSessionFactoryBeanName = "sqlSessionFactory";
+
 	public String[] getBasePackages() {
 		return basePackages;
 	}
 
 	public void setBasePackages(String[] basePackages) {
 		this.basePackages = basePackages;
+	}
+
+	public String getSqlSessionFactoryBeanName() {
+		return sqlSessionFactoryBeanName;
+	}
+
+	public void setSqlSessionFactoryBeanName(String sqlSessionFactoryBeanName) {
+		this.sqlSessionFactoryBeanName = sqlSessionFactoryBeanName;
 	}
 
 	@Override
@@ -29,7 +39,7 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 			throw new BeansException("BeanFactory does not support registration");
 		}
 
-		new ClassPathMapperScanner(registry).doScan(basePackages);
+		new ClassPathMapperScanner(registry, sqlSessionFactoryBeanName).doScan(basePackages);
 	}
 
 }

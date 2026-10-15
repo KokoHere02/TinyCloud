@@ -17,6 +17,7 @@ import org.springframework.batis.testfixture.MapperFixtures.UnmarkedMapper;
 import org.springframework.batis.testfixture.MapperFixtures.UserMapper;
 import org.springframework.batis.testfixture.MapperFixtures.UserService;
 import org.springframework.beans.PropertyValue;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanReference;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -82,9 +83,43 @@ public class MapperIntegrationTest {
 	}
 
 	@Test
+	public void repeatedScanWithSameFactoryPreservesOriginalDefinition() {
+		DefaultListableBeanFactory registry = new DefaultListableBeanFactory();
+		ClassPathMapperScanner scanner = new ClassPathMapperScanner(registry, "customFactory");
+		scanner.doScan("org.springframework.batis.testfixture");
+		BeanDefinition original = registry.getBeanDefinition(UserMapper.class.getName());
+		scanner.doScan("org.springframework.batis.testfixture", "org.springframework.batis.testfixture");
+		assertSame(original, registry.getBeanDefinition(UserMapper.class.getName()));
+		assertEquals(1, registry.getBeanDefinitionsName().length);
+		assertNull(registry.getSingleton(UserMapper.class.getName(), false));
+	}
+
+	@Test
+	public void scanningSameMapperWithDifferentFactoryRejectsWithoutOverwriting() {
+		DefaultListableBeanFactory registry = new DefaultListableBeanFactory();
+		new ClassPathMapperScanner(registry, "firstFactory").doScan("org.springframework.batis.testfixture");
+		BeanDefinition original = registry.getBeanDefinition(UserMapper.class.getName());
+		BeansException error = assertThrows(BeansException.class,
+			() -> new ClassPathMapperScanner(registry, "secondFactory").doScan("org.springframework.batis.testfixture"));
+		assertTrue(error.getMessage().contains(UserMapper.class.getName()));
+		assertTrue(error.getMessage().contains("secondFactory"));
+		assertSame(original, registry.getBeanDefinition(UserMapper.class.getName()));
+	}
+
+	@Test
+	public void scannerRejectsExistingOrdinaryBeanWithSameName() {
+		DefaultListableBeanFactory registry = new DefaultListableBeanFactory();
+		BeanDefinition original = new BeanDefinition(UserService.class);
+		registry.registerBeanDefinition(UserMapper.class.getName(), original);
+		assertThrows(BeansException.class,
+			() -> new ClassPathMapperScanner(registry, "sqlSessionFactory").doScan("org.springframework.batis.testfixture"));
+		assertSame(original, registry.getBeanDefinition(UserMapper.class.getName()));
+	}
+
+	@Test
 	public void scannerRegistersDefinitionsWithoutInstantiatingFactoriesAndFiltersCandidates() {
 		DefaultListableBeanFactory registry = new DefaultListableBeanFactory();
-		new ClassPathMapperScanner(registry).doScan("org.springframework.batis.testfixture");
+		new ClassPathMapperScanner(registry, "sqlSessionFactory").doScan("org.springframework.batis.testfixture");
 		assertEquals(1, registry.getBeanDefinitionsName().length);
 		BeanDefinition definition = registry.getBeanDefinition(UserMapper.class.getName());
 		assertEquals(MapperFactoryBean.class, definition.getBeanClass());

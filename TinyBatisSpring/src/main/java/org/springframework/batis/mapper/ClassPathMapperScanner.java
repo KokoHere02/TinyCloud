@@ -4,6 +4,7 @@ import java.util.Set;
 
 import org.batis.annotations.Mapper;
 
+import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanReference;
@@ -16,8 +17,11 @@ import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
  */
 public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 
-	public ClassPathMapperScanner(BeanDefinitionRegistry registry) {
+	private final String sqlSessionFactoryBeanName;
+
+	public ClassPathMapperScanner(BeanDefinitionRegistry registry, String sqlSessionFactoryBeanName) {
 		super(registry);
+		this.sqlSessionFactoryBeanName = sqlSessionFactoryBeanName;
 	}
 
 	@Override
@@ -26,13 +30,18 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 		for (String basePackage : basePackages) {
 			Set<Class<?>> classes = scan(basePackage, Mapper.class);
 			for (Class<?> clazz : classes) {
+				String beanName = clazz.getName();
+				if (registry.containsBeanDefinition(beanName)) {
+					checkCompatibleMapper(registry, beanName);
+					continue;
+				}
 				BeanDefinition definition = new BeanDefinition(MapperFactoryBean.class);
 				definition.getPropertyValues().addPropertyValue(
 					new PropertyValue("mapperInterface", clazz));
 				definition.getPropertyValues().addPropertyValue(
 					new PropertyValue(
 						"sqlSessionFactory",
-						new BeanReference("sqlSessionFactory")
+						new BeanReference(sqlSessionFactoryBeanName)
 					)
 				);
 				registry.registerBeanDefinition(
@@ -41,6 +50,26 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 				);
 			}
 		}
+	}
+
+	private void checkCompatibleMapper(BeanDefinitionRegistry registry, String beanName) {
+		BeanDefinition existing = registry.getBeanDefinition(beanName);
+
+		if (existing.getBeanClass() == MapperFactoryBean.class) {
+			for (PropertyValue property :
+				existing.getPropertyValues().getPropertyValueList()) {
+
+				if ("sqlSessionFactory".equals(property.getName())
+					&& property.getValue() instanceof BeanReference reference
+					&& sqlSessionFactoryBeanName.equals(reference.getBeanName())) {
+					return;
+				}
+			}
+		}
+		throw new BeansException(
+			"Cannot register Mapper " + beanName
+				+ " with SqlSessionFactory " + sqlSessionFactoryBeanName
+				+ ": a conflicting bean definition already exists");
 	}
 
 	@Override

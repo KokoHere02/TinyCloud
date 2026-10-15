@@ -11,14 +11,14 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
  */
 public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 
-	private String basePackage;
+	private String[] basePackages;
 
-	public String getBasePackage() {
-		return basePackage;
+	public String[] getBasePackages() {
+		return basePackages;
 	}
 
-	public void setBasePackage(String basePackage) {
-		this.basePackage = basePackage;
+	public void setBasePackages(String[] basePackages) {
+		this.basePackages = basePackages;
 	}
 
 	@Override
@@ -29,7 +29,7 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 			throw new BeansException("BeanFactory does not support registration");
 		}
 
-		new ClassPathMapperScanner(registry).doScan(basePackage);
+		new ClassPathMapperScanner(registry).doScan(basePackages);
 	}
 
 }

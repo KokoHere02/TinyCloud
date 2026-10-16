@@ -74,6 +74,12 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 			return component.value();
 		}
 
+		Configuration configuration = type.getAnnotation(Configuration.class);
+		if (configuration != null
+			&& StringUtils.isNotBlank(configuration.value())) {
+			return configuration.value();
+		}
+
 		return StringUtils.uncapitalize(type.getSimpleName());
 	}
 

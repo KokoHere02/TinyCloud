@@ -1,5 +1,7 @@
 package org.batis.builder.xml;
 
+import org.batis.exception.PersistenceException;
+
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +51,7 @@ public class XMLMapperBuilder {
 		try {
 			document = reader.read(stream);
 		} catch (DocumentException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not parse Mapper XML", e);
 		}
 		Element mapper = document.getRootElement();
 		if (mapper == null || !MAPPER.equals(mapper.getName())) {
@@ -196,7 +198,7 @@ public class XMLMapperBuilder {
 		try {
 			return Class.forName(clazz);
 		} catch (ClassNotFoundException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not load mapped class " + clazz, e);
 		}
 	}
 

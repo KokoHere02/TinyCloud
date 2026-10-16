@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.batis.executor.Executor;
+import org.batis.exception.PersistenceException;
 import org.batis.mapping.MappedStatement;
 import org.batis.mapping.SqlCommandType;
 import org.batis.session.Configuration;
@@ -83,7 +84,7 @@ public class DefaultSqlSession implements SqlSession {
 			executor.commit(isCommitOrRollbackRequired(force));
 			dirty = false;
 		} catch (SQLException e) {
-			throw new RuntimeException("Error committing transaction.  Cause: ", e);
+			throw new PersistenceException("Could not commit SqlSession transaction", e);
 		}
 	}
 
@@ -98,7 +99,7 @@ public class DefaultSqlSession implements SqlSession {
 			executor.rollback(isCommitOrRollbackRequired(force));
 			dirty = false;
 		} catch (SQLException e) {
-			throw new RuntimeException("Error rolling back transaction.  Cause: ", e);
+			throw new PersistenceException("Could not roll back SqlSession transaction", e);
 		}
 	}
 
@@ -123,8 +124,10 @@ public class DefaultSqlSession implements SqlSession {
 				SqlCommandType.DELETE
 			);
 			return executor.update(mappedStatement, parameter);
+		} catch (PersistenceException e) {
+			throw e;
 		} catch (Exception e) {
-			throw new RuntimeException("Error updating database.  Cause: ", e);
+			throw new PersistenceException("Could not update mapped statement " + statement, e);
 		}
 	}
 

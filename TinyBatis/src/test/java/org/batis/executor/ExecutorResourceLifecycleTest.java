@@ -1,5 +1,7 @@
 package org.batis.executor;
 
+import org.batis.exception.PersistenceException;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -104,7 +106,7 @@ public class ExecutorResourceLifecycleTest {
 	public void updateSqlFailureClosesStatementAndPreservesCause() throws Exception {
 		MappedStatement insert = new MappedStatement("users.insert",
 			"INSERT INTO users VALUES (#{id}, #{age})", null, SqlCommandType.INSERT);
-		RuntimeException error = assertThrows(RuntimeException.class,
+		PersistenceException error = assertThrows(PersistenceException.class,
 			() -> executor.update(insert, Map.of("id", 1L, "age", 30)));
 		assertTrue(error.getCause() instanceof SQLException);
 		assertEquals("23505", ((SQLException) error.getCause()).getSQLState());

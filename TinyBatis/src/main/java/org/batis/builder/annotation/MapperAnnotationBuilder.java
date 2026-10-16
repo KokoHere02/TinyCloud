@@ -1,5 +1,7 @@
 package org.batis.builder.annotation;
 
+import org.batis.exception.PersistenceException;
+
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -58,7 +60,7 @@ public class MapperAnnotationBuilder {
 
 	private void checkMultipleAnnotations(boolean hasSelectAnnotation) {
 		if (hasSelectAnnotation) {
-			throw new RuntimeException("Multiple annotations are not supported.");
+			throw new PersistenceException("Multiple SQL annotations are not supported for Mapper " + type.getName());
 		}
 	}
 

@@ -1,5 +1,7 @@
 package org.batis.builder.xml;
 
+import org.batis.exception.PersistenceException;
+
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -55,7 +57,7 @@ public class XMLConfigBuilder {
 		try {
 			document = reader.read(inputStream);
 		} catch (DocumentException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not parse TinyBatis configuration XML", e);
 		}
 		Element configurate = document.getRootElement();
 		if (configurate == null || !CONFIGURATION.equals(configurate.getName())) {
@@ -128,7 +130,7 @@ public class XMLConfigBuilder {
 			}
 			new XMLMapperBuilder(configuration, input).parse();
 		} catch (IOException e) {
-			throw new RuntimeException(
+			throw new PersistenceException(
 				"Failed to close mapper resource: " + resource, e);
 		}
 	}

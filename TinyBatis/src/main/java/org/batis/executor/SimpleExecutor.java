@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.batis.cache.CacheKey;
+import org.batis.exception.PersistenceException;
 import org.batis.executor.parameter.ParameterValueResolver;
 import org.batis.executor.statement.PreparedStatementHandler;
 import org.batis.executor.statement.StatementHandler;
@@ -46,7 +47,7 @@ public class SimpleExecutor implements Executor {
 		try {
 			conn = transaction.getConnection();
 		} catch (SQLException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not obtain JDBC connection for statement " + mappedStatement.getId(), e);
 		}
 		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry(), parameter);
 
@@ -57,7 +58,7 @@ public class SimpleExecutor implements Executor {
 			applyTransactionTimeout(prepare);
 			return handler.update(prepare);
 		} catch (Exception e) {
-			throw new RuntimeException("Failed to execute update."  + mappedStatement.getId(), e);
+			throw new PersistenceException("Failed to execute update " + mappedStatement.getId() + "; SQL: " + boundSql.getSql(), e);
 		}
 	}
 
@@ -77,7 +78,7 @@ public class SimpleExecutor implements Executor {
 		try {
 			transaction.getTimeout();
 		} catch (SQLException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not check transaction timeout for statement " + mappedStatement.getId(), e);
 		}
 		if (localCache.containsKey(key)) {
 			return (List<T>) localCache.get(key);
@@ -87,7 +88,7 @@ public class SimpleExecutor implements Executor {
 		try {
 			conn = transaction.getConnection();
 		} catch (SQLException e) {
-			throw new RuntimeException(e);
+			throw new PersistenceException("Could not obtain JDBC connection for statement " + mappedStatement.getId(), e);
 		}
 		StatementHandler handler = new PreparedStatementHandler(mappedStatement, boundSql, values, configuration.getTypeHandlerRegistry(), parameter);
 		try (
@@ -99,7 +100,7 @@ public class SimpleExecutor implements Executor {
 			localCache.put(key, result);
 			return result;
 		} catch (Exception  e) {
-			throw new RuntimeException("Failed to execute query or map results.", e);
+			throw new PersistenceException("Failed to execute query or map results for " + mappedStatement.getId() + "; SQL: " + boundSql.getSql(), e);
 		}
 	}
 
@@ -117,7 +118,7 @@ public class SimpleExecutor implements Executor {
 				}
 			}
 		} catch (SQLException e) {
-			throw new RuntimeException("Failed to close the transaction connection.", e);
+			throw new PersistenceException("Failed to close the transaction connection", e);
 		} finally {
 			clearLocalCache();
 			closed = true;
@@ -127,7 +128,7 @@ public class SimpleExecutor implements Executor {
 	@Override
 	public void commit(boolean required) throws SQLException {
 		if (closed) {
-			throw new RuntimeException("Cannot commit, transaction is already closed");
+			throw new IllegalStateException("Cannot commit, transaction is already closed");
 		}
 		clearLocalCache();
 		if (required) {

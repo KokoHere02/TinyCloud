@@ -1,5 +1,7 @@
 package org.batis.transaction.jdbc;
 
+import org.batis.exception.PersistenceException;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 
@@ -75,7 +77,7 @@ public class JdbcTransaction implements Transaction {
 				connection.setAutoCommit(desiredAutoCommit);
 			}
 		} catch (SQLException e) {
-			throw new RuntimeException(
+			throw new PersistenceException(
 				"Error configuring AutoCommit.  " + "Your driver may not support getAutoCommit() or setAutoCommit(). "
 					+ "Requested setting: " + desiredAutoCommit + ".  Cause: " + e,
 				e);

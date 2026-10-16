@@ -1,6 +1,7 @@
 package org.springframework.batis.annotation;
 
 import org.springframework.batis.mapper.MapperScannerConfigurer;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -24,6 +25,10 @@ public class MapperScannerRegistrar implements ImportBeanDefinitionRegistrar {
 			String[] packages = scan.basePackages();
 			if (packages.length == 0) {
 				packages = new String[]{importingClass.getPackageName()};
+			}
+			String sessionFactoryRef = scan.sqlSessionFactoryRef();
+			if (sessionFactoryRef == null || sessionFactoryRef.isBlank() ) {
+				throw new BeansException("sqlSessionFactoryRef must not be blank");
 			}
 
 			BeanDefinition definition =

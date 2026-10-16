@@ -38,6 +38,21 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 		if (!(beanFactory instanceof BeanDefinitionRegistry registry)) {
 			throw new BeansException("BeanFactory does not support registration");
 		}
+		if (basePackages == null || basePackages.length == 0) {
+			throw new BeansException("Property 'basePackages' is required");
+		}
+		for (String basePackage : basePackages) {
+			if (basePackage == null || basePackage.isBlank()) {
+				throw new BeansException(
+					"Property 'basePackages' must not contain blank packages");
+			}
+		}
+		if (sqlSessionFactoryBeanName == null
+			|| sqlSessionFactoryBeanName.isBlank()) {
+			throw new BeansException(
+				"Property 'sqlSessionFactoryBeanName' must not be blank");
+		}
+
 
 		new ClassPathMapperScanner(registry, sqlSessionFactoryBeanName).doScan(basePackages);
 	}

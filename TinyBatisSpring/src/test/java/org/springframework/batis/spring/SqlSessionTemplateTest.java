@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +20,18 @@ import org.batis.annotations.Select;
 import org.batis.annotations.Update;
 import org.batis.datasource.UnpooledDataSource;
 import org.batis.session.Configuration;
+import org.batis.mapping.MappedStatement;
+import org.batis.mapping.SqlCommandType;
 import org.batis.session.defaults.DefaultSqlSessionFactory;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.batis.mapper.MapperFactoryBean;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.jdbc.BadSqlGrammarException;
+import org.springframework.jdbc.UncategorizedSQLException;
 
 import static org.junit.Assert.*;
 
@@ -146,8 +154,7 @@ public class SqlSessionTemplateTest {
 	public void sqlFailureIsUnwrappedRolledBackAndDoesNotUndoEarlierCall() throws Exception {
 		UserMapper mapper = template.getMapper(UserMapper.class);
 		assertEquals(1, mapper.insert(3, "Carol"));
-		RuntimeException error = assertThrows(RuntimeException.class, () -> mapper.insert(1, "Duplicate"));
-		assertEquals(RuntimeException.class, error.getClass());
+		DuplicateKeyException error = assertThrows(DuplicateKeyException.class, () -> mapper.insert(1, "Duplicate"));
 		Throwable cause = error;
 		while (cause.getCause() != null) {
 			cause = cause.getCause();
@@ -163,10 +170,51 @@ public class SqlSessionTemplateTest {
 	}
 
 	@Test
+	public void badSqlIsTranslatedWithStatementContextAndOriginalCause() throws Exception {
+		factory.getConfiguration().addMappedStatement(new MappedStatement(
+			"missingTable", "SELECT name FROM missing_users", String.class, SqlCommandType.SELECT));
+		BadSqlGrammarException error = assertThrows(BadSqlGrammarException.class,
+			() -> template.selectOne("missingTable"));
+		assertTrue(error.getMessage().contains("missingTable"));
+		assertTrue(error.getMessage().contains("SELECT name FROM missing_users"));
+		assertTrue(error.getCause() instanceof SQLException);
+		assertConnectionsClosed(1);
+	}
+
+	@Test
+	public void nonNullViolationIsNotClassifiedAsDuplicateKey() throws Exception {
+		factory.getConfiguration().addMappedStatement(new MappedStatement(
+			"nullKey", "INSERT INTO users (id, name) VALUES (NULL, 'Invalid')", null, SqlCommandType.INSERT));
+		DataIntegrityViolationException error = assertThrows(DataIntegrityViolationException.class,
+			() -> template.insert("nullKey", null));
+		assertEquals(DataIntegrityViolationException.class, error.getClass());
+		assertEquals("23502", ((SQLException) error.getCause()).getSQLState());
+		assertEquals(1, dataSource.rollbacks);
+		assertConnectionsClosed(1);
+	}
+
+	@Test
+	public void sqlTimeoutIsTranslatedAndConnectionIsClosed() throws Exception {
+		dataSource.statementFailure = new SQLTimeoutException("Injected SQL timeout");
+		QueryTimeoutException error = assertThrows(QueryTimeoutException.class,
+			() -> template.getMapper(UserMapper.class).findName(1));
+		assertSame(dataSource.statementFailure, error.getCause());
+		assertConnectionsClosed(1);
+	}
+
+	@Test
+	public void missingStatementKeepsItsArgumentException() throws Exception {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> template.selectOne("not.registered"));
+		assertTrue(error.getMessage().contains("not.registered"));
+		assertConnectionsClosed(0);
+	}
+
+	@Test
 	public void commitFailureRollsBackExecutedWriteAndClosesConnection() throws Exception {
 		// Fail before the physical commit, after the INSERT has executed successfully.
 		dataSource.commitFailure = new SQLException("Injected commit failure");
-		RuntimeException error = assertThrows(RuntimeException.class,
+		UncategorizedSQLException error = assertThrows(UncategorizedSQLException.class,
 			() -> template.insert(id("insert"), Map.of("id", 3L, "name", "Carol")));
 		assertSame(dataSource.commitFailure, error.getCause());
 		assertEquals(1, dataSource.rollbacks);
@@ -252,6 +300,7 @@ public class SqlSessionTemplateTest {
 		private int rollbacks;
 		private SQLException commitFailure;
 		private SQLException closeFailure;
+		private SQLException statementFailure;
 
 		TrackingDataSource(String url) {
 			super("org.h2.Driver", url);
@@ -263,6 +312,9 @@ public class SqlSessionTemplateTest {
 			connections.add(connection);
 			return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
 				new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+					if (method.getName().equals("prepareStatement") && statementFailure != null) {
+						throw statementFailure;
+					}
 					if (method.getName().equals("close") && closeFailure != null) {
 						connection.close();
 						throw closeFailure;

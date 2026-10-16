@@ -7,6 +7,7 @@ import org.springframework.batis.logging.Logger;
 import org.springframework.batis.logging.LoggerFactory;
 import org.springframework.batis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.InitializingBean;
 
 /**
@@ -23,14 +24,15 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 	public MapperFactoryBean() {
 	}
 
+	public void setSqlSessionTemplate(SqlSessionTemplate template) {
+		this.sqlSessionTemplate = template;
+	}
+
 	public MapperFactoryBean(Class<T> mapperInterface) {
 		this.mapperInterface = mapperInterface;
 	}
 
 	public void registerMapper() {
-		if (mapperInterface == null || sqlSessionFactory == null) {
-			return;
-		}
 		Configuration configuration = sqlSessionFactory.getConfiguration();
 		if (configuration.hasMapper(mapperInterface)) {
 			return;
@@ -39,12 +41,38 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 			configuration.addMapper(mapperInterface);
 		} catch (Exception e) {
 			LOGGER.error(() -> "Error while adding the mapper '" + this.mapperInterface + "' to configuration.", e);
-			throw new IllegalArgumentException(e);
+			throw new BeansException("Could not register Mapper " + mapperInterface.getName(), e);
 		}
 	}
 
 	@Override
 	public void afterPropertiesSet() throws Exception {
+		if (mapperInterface == null) {
+			throw new BeansException("Property 'mapperInterface' is required");
+		}
+		if (!mapperInterface.isInterface() || mapperInterface.isAnnotation()) {
+			throw new BeansException(
+				"Property 'mapperInterface' must be a Mapper interface: "
+					+ mapperInterface.getName());
+		}
+		if (sqlSessionTemplate != null) {
+			SqlSessionFactory templateFactory = sqlSessionTemplate.getSqlSessionFactory();
+			if (templateFactory == null) {
+				throw new BeansException("Property 'sqlSessionTemplate' must reference a SqlSessionFactory for Mapper "
+					+ mapperInterface.getName());
+			}
+			if (sqlSessionFactory != null && sqlSessionFactory != templateFactory) {
+				throw new BeansException("Properties 'sqlSessionFactory' and 'sqlSessionTemplate' must reference "
+					+ "the same SqlSessionFactory for Mapper " + mapperInterface.getName());
+			}
+			this.sqlSessionFactory = templateFactory;
+		} else {
+			if (sqlSessionFactory == null) {
+				throw new BeansException("Property 'sqlSessionFactory' or 'sqlSessionTemplate' is required for Mapper "
+					+ mapperInterface.getName());
+			}
+			this.sqlSessionTemplate = new SqlSessionTemplate(sqlSessionFactory);
+		}
 		registerMapper();
 	}
 
@@ -69,7 +97,6 @@ public class MapperFactoryBean<T> implements FactoryBean<T>, InitializingBean {
 
 	public void setSqlSessionFactory(SqlSessionFactory sqlSessionFactory) {
 		this.sqlSessionFactory = sqlSessionFactory;
-		this.sqlSessionTemplate = new SqlSessionTemplate(sqlSessionFactory);
 	}
 
 }

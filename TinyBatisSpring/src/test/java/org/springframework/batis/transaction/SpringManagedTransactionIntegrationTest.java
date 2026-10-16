@@ -1,5 +1,7 @@
 package org.springframework.batis.transaction;
 
+import org.springframework.dao.DuplicateKeyException;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -124,7 +126,7 @@ public class SpringManagedTransactionIntegrationTest {
 		ConnectionHolder holder = holder();
 		Connection connection = holder.getConnection();
 		assertEquals(1, mapper.insert(2, "Bob"));
-		RuntimeException error = assertThrows(RuntimeException.class, () -> mapper.insert(1, "Duplicate"));
+		DuplicateKeyException error = assertThrows(DuplicateKeyException.class, () -> mapper.insert(1, "Duplicate"));
 		Throwable cause = error;
 		while (cause.getCause() != null) cause = cause.getCause();
 		assertTrue(cause instanceof SQLException);

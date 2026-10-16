@@ -4,12 +4,19 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.UndeclaredThrowableException;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import org.batis.session.Configuration;
 import org.batis.session.ExecutorType;
 import org.batis.session.SqlSession;
 import org.batis.session.SqlSessionFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.support.SQLExceptionTranslator;
+import org.springframework.jdbc.support.SQLStateSQLExceptionTranslator;
 
 import static java.lang.reflect.Proxy.*;
 
@@ -21,15 +28,29 @@ public class SqlSessionTemplate implements SqlSession {
 
 	private final SqlSessionFactory sqlSessionFactory;
 	private final SqlSession sqlSessionProxy;
+	private final SQLExceptionTranslator exceptionTranslator = new SQLStateSQLExceptionTranslator();
+	private final ExecutorType executorType;
 
+	public SqlSessionTemplate(SqlSessionFactory factory) {
+		this(factory, ExecutorType.SIMPLE);
+	}
 
-	public SqlSessionTemplate(SqlSessionFactory sqlSessionFactory) {
+	public SqlSessionTemplate(SqlSessionFactory sqlSessionFactory, ExecutorType executorType) {
 		this.sqlSessionFactory = sqlSessionFactory;
+		if (executorType != ExecutorType.SIMPLE) {
+			throw new IllegalArgumentException(
+				"Unsupported ExecutorType: " + executorType);
+		}
+		this.executorType = executorType;
 		this.sqlSessionProxy = (SqlSession) newProxyInstance(
 			SqlSessionFactory.class.getClassLoader(),
 			new Class[]{SqlSession.class},
 			new SqlSessionInterceptor()
 		);
+	}
+
+	public SqlSessionFactory getSqlSessionFactory() {
+		return sqlSessionFactory;
 	}
 
 	@Override
@@ -113,7 +134,7 @@ public class SqlSessionTemplate implements SqlSession {
 		@Override
 		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
 			SqlSession sqlSession =
-				SqlSessionUtils.getSqlSession(sqlSessionFactory, ExecutorType.SIMPLE);
+				SqlSessionUtils.getSqlSession(sqlSessionFactory, executorType);
 			Throwable failure = null;
 			try {
 				Object result = method.invoke(sqlSession, args);
@@ -122,12 +143,13 @@ public class SqlSessionTemplate implements SqlSession {
 				}
 				return result;
 			} catch (Throwable t) {
-				failure = unwrapThrowable(t);
+				failure = translateException(unwrapThrowable(t), "SqlSession." + method.getName());
 				throw failure;
 			} finally {
 				try {
 					SqlSessionUtils.closeSqlSession(sqlSession, sqlSessionFactory);
 				} catch (Throwable closeError) {
+					closeError = translateException(unwrapThrowable(closeError), "Could not close SqlSession");
 					if (failure == null) {
 						throw closeError;
 					}
@@ -138,6 +160,23 @@ public class SqlSessionTemplate implements SqlSession {
 			}
 		}
 
+	}
+
+	private Throwable translateException(Throwable failure, String task) {
+		if (failure instanceof DataAccessException || failure instanceof Error) {
+			return failure;
+		}
+		Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
+			if (cause instanceof SQLException sqlException) {
+				DataAccessException translated = exceptionTranslator.translate(task + ": " + failure.getMessage(), sqlException);
+				for (Throwable suppressed : failure.getSuppressed()) {
+					translated.addSuppressed(suppressed);
+				}
+				return translated;
+			}
+		}
+		return failure;
 	}
 
 	private static Throwable unwrapThrowable(Throwable unwrapped) {

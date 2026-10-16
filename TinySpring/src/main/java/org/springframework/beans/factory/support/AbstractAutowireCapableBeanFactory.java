@@ -50,7 +50,27 @@ public abstract class AbstractAutowireCapableBeanFactory
 	private Object doCreateBean(String name, BeanDefinition beanDefinition) {
 		Object bean;
 		try {
-			bean = createBeanInstance(beanDefinition, name);
+			if (beanDefinition.getFactoryMethod() != null) {
+				Method method = beanDefinition.getFactoryMethod();
+				Object configurationBean = java.lang.reflect.Modifier.isStatic(method.getModifiers())
+					? null : getBean(beanDefinition.getFactoryBeanName());
+				Object[] arguments = new Object[method.getParameterCount()];
+				Parameter[] parameters = method.getParameters();
+				for (int i = 0; i < parameters.length; i++) {
+					Qualifier qualifier = parameters[i].getAnnotation(Qualifier.class);
+					arguments[i] = qualifier == null ? getBean(parameters[i].getType())
+						: getBean(qualifier.value(), parameters[i].getType());
+				}
+				if (!method.trySetAccessible()) {
+					throw new BeansException("Cannot access @Bean method: " + method);
+				}
+				bean = method.invoke(configurationBean, arguments);
+				if (bean == null) {
+					throw new BeansException("@Bean method returned null: " + method);
+				}
+			} else {
+				bean = createBeanInstance(beanDefinition, name);
+			}
 
 			if (beanDefinition.isSingleton()) {
 				Object finalBean = bean;

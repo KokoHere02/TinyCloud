@@ -2,6 +2,7 @@ package org.springframework.context.annotation;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -17,18 +18,95 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
  */
 public class ConfigurationClassParser {
 
+	private final Set<Class<?>> processedClasses = new HashSet<>();
+
+	public void process(Class<?> configurationClass, BeanDefinitionRegistry registry) {
+		process(configurationClass.getName(), configurationClass, registry);
+	}
+
 	public void process(
+		String configurationBeanName,
 		Class<?> configurationClass,
 		BeanDefinitionRegistry registry
 	) {
+		if (!processedClasses.add(configurationClass)) {
+			return;
+		}
+		for (Method method : getCandidateMethods(configurationClass)) {
+			Bean bean = method.getAnnotation(Bean.class);
+
+			if (bean != null) {
+				if (method.getReturnType() == void.class
+					|| java.lang.reflect.Modifier.isAbstract(method.getModifiers())) {
+					throw new BeansException("Invalid @Bean method: " + method);
+				}
+				BeanDefinition beanDefinition = new BeanDefinition(method.getReturnType());
+				String[] names = bean.value();
+				if (names.length == 0) {
+					names = new String[]{method.getName()};
+				}
+				Set<String> uniqueNames = new LinkedHashSet<>();
+				for (String name : names) {
+					if (name == null || name.isBlank() || name.startsWith("&")) {
+						throw new BeansException("Invalid @Bean name on method: " + method);
+					}
+					if (registry.containsBeanDefinition(name) || name.equals(configurationBeanName)) {
+						throw new BeansException("@Bean name already in use: " + name + " on " + method);
+					}
+					uniqueNames.add(name);
+				}
+				String beanName = names[0];
+				beanDefinition.setFactoryBeanName(configurationBeanName);
+				beanDefinition.setFactoryMethod(method);
+				registry.registerBeanDefinition(beanName, beanDefinition);
+				for (String alias : uniqueNames) {
+					if (!alias.equals(beanName)) {
+						registry.registerAlias(beanName, alias);
+					}
+				}
+			}
+		}
 		for (Class<?> importedClass : getImports(configurationClass)) {
 			if (ImportBeanDefinitionRegistrar.class.isAssignableFrom(importedClass)) {
 				ImportBeanDefinitionRegistrar registrar = createRegistrar(importedClass);
 				registrar.registerBeanDefinitions(configurationClass, registry);
 				continue;
 			}
-			registry.registerBeanDefinition(importedClass.getName(), new BeanDefinition(importedClass));
+			if (processedClasses.contains(importedClass)) {
+				continue;
+			}
+			String beanName = importedClass.getName();
+			if (!registry.containsBeanDefinition(beanName)) {
+				registry.registerBeanDefinition(
+					beanName, new BeanDefinition(importedClass));
+			}
+			process(beanName, importedClass, registry);
 		}
+	}
+
+	private Set<Method> getCandidateMethods(Class<?> type) {
+		Set<Method> methods = new LinkedHashSet<>();
+		Set<String> signatures = new HashSet<>();
+		for (Class<?> current = type; current != null && current != Object.class;
+			current = current.getSuperclass()) {
+			for (Method method : current.getDeclaredMethods()) {
+				if (method.isBridge() || method.isSynthetic()) {
+					continue;
+				}
+				String signature = method.getName() + java.util.Arrays.toString(method.getParameterTypes());
+				if (signatures.add(signature)) {
+					methods.add(method);
+				}
+			}
+		}
+		// Include inherited public interface methods as well.
+		for (Method method : type.getMethods()) {
+			String signature = method.getName() + java.util.Arrays.toString(method.getParameterTypes());
+			if (!method.isBridge() && !method.isSynthetic() && signatures.add(signature)) {
+				methods.add(method);
+			}
+		}
+		return methods;
 	}
 
 	private ImportBeanDefinitionRegistrar createRegistrar(Class<?> importedClass) {

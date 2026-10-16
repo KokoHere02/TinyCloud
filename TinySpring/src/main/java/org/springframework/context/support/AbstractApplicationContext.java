@@ -75,7 +75,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 		for (String name : beanFactory.getBeanDefinitionsName()) {
 			Class<?> type = beanFactory.getBeanDefinition(name).getBeanClass();
-			parser.process(type, registry);
+			parser.process(name, type, registry);
 		}
 	}
 

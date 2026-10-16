@@ -1,5 +1,7 @@
 package org.springframework.beans.factory.config;
 
+import java.lang.reflect.Method;
+
 import org.springframework.beans.PropertyValues;
 
 /**
@@ -28,6 +30,10 @@ public class BeanDefinition {
 
 	private String destroyMethodName;
 
+	private String factoryBeanName;
+
+	private Method factoryMethod;
+
 	public boolean isSingleton() {
 		return this.singleton;
 	}
@@ -46,6 +52,22 @@ public class BeanDefinition {
 
 	public String getScope() {
 		return scope;
+	}
+
+	public String getFactoryBeanName() {
+		return factoryBeanName;
+	}
+
+	public void setFactoryBeanName(String factoryBeanName) {
+		this.factoryBeanName = factoryBeanName;
+	}
+
+	public Method getFactoryMethod() {
+		return factoryMethod;
+	}
+
+	public void setFactoryMethod(Method factoryMethod) {
+		this.factoryMethod = factoryMethod;
 	}
 
 	public void setScope(String scope) {

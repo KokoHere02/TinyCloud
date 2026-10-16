@@ -13,4 +13,6 @@ public interface BeanDefinitionRegistry {
 	boolean containsBeanDefinition(String beanName);
 
 	BeanDefinition getBeanDefinition(String beanName);
+
+	void registerAlias(String beanName, String alias);
 }

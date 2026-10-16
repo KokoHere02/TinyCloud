@@ -26,6 +26,30 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	private ConversionService conversionService;
 
 	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
+	private final Map<String, String> aliases = new HashMap<>();
+
+	public void registerAlias(String beanName, String alias) {
+		if (beanName == null || beanName.isBlank() || alias == null || alias.isBlank()
+			|| beanName.startsWith("&") || alias.startsWith("&")) {
+			throw new BeansException("Invalid bean name or alias");
+		}
+		String canonical = canonicalName(beanName);
+		if (alias.equals(canonical) || isAlias(alias) || containsBean(alias)) {
+			throw new BeansException("Bean name already in use: " + alias);
+		}
+		aliases.put(alias, canonical);
+	}
+
+	protected String canonicalName(String name) {
+		while (aliases.containsKey(name)) {
+			name = aliases.get(name);
+		}
+		return name;
+	}
+
+	protected boolean isAlias(String name) {
+		return aliases.containsKey(name);
+	}
 
 	private final List<StringValueResolver> embeddedValueResolvers = new ArrayList<StringValueResolver>();
 	private final ThreadLocal<Set<String>> beansInCreation =
@@ -38,7 +62,7 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 
 		boolean factoryReference = name.startsWith("&");
-		String beanName = factoryReference ? name.substring(1) : name;
+		String beanName = canonicalName(factoryReference ? name.substring(1) : name);
 		if (beanName.isEmpty()) {
 			throw new BeansException("Bean name must not be empty");
 		}
@@ -145,7 +169,7 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 			return false;
 		}
 		boolean factoryReference = name.startsWith("&");
-		String beanName = factoryReference ? name.substring(1) : name;
+		String beanName = canonicalName(factoryReference ? name.substring(1) : name);
 		if (beanName.isEmpty()) {
 			return false;
 		}

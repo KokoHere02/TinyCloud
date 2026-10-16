@@ -23,19 +23,22 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 
 	@Override
 	public BeanDefinition getBeanDefinition(String name) {
-		BeanDefinition beanDefinition = beanDefinitionMap.get(name);
+		BeanDefinition beanDefinition = beanDefinitionMap.get(canonicalName(name));
 		if (beanDefinition == null) throw new BeansException("No bean named " + name + " is defined");
 		return beanDefinition;
 	}
 
 	@Override
 	public void registerBeanDefinition(String name, BeanDefinition beanDefinition) {
+		if (isAlias(name)) {
+			throw new BeansException("Bean name is already an alias: " + name);
+		}
 		beanDefinitionMap.put(name, beanDefinition);
 	}
 
 	@Override
 	public boolean containsBeanDefinition(String beanName) {
-		return beanDefinitionMap.containsKey(beanName);
+		return beanDefinitionMap.containsKey(canonicalName(beanName));
 	}
 
 	@Override

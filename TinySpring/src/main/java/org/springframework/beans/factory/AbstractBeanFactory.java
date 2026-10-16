@@ -93,6 +93,10 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 		}
 	}
 
+	public boolean isCurrentlyInCreation(String name) {
+		return beansInCreation.get().contains(canonicalName(name));
+	}
+
 	private Object getObjectForBeanInstance(
 		Object beanInstance,
 		String beanName,

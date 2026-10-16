@@ -1,6 +1,7 @@
 package org.springframework.aop;
 
-import java.util.Collection;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -41,7 +42,14 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 			return bean;
 		}
 
-		Collection<PointcutAdvisor> advisors = beanFactory.getBeansOfType(PointcutAdvisor.class).values();
+		List<PointcutAdvisor> advisors = new ArrayList<>();
+		for (String name : beanFactory.getBeanNamesForType(PointcutAdvisor.class)) {
+			// Creating an advisor may initialize its configuration and dependencies.
+			// Those beans must not recursively request the same unfinished advisor.
+			if (!beanFactory.isCurrentlyInCreation(name)) {
+				advisors.add(beanFactory.getBean(name, PointcutAdvisor.class));
+			}
+		}
 		try {
 			ProxyFactory proxyFactory = new ProxyFactory();
 			proxyFactory.setProxyTargetClass(this.proxyTargetClass);

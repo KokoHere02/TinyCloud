@@ -1,12 +1,17 @@
 package org.springframework.context.annotation;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Modifier;
 import java.net.URL;
+import java.net.JarURLConnection;
+import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -37,22 +42,54 @@ public class ClassPathScanningCandidateComponentProvider {
 		ClassLoader classLoader =
 			Thread.currentThread().getContextClassLoader();
 
+
 		try {
-			URL resource = classLoader.getResource(packagePath);
-			if (resource == null) {
-				return result;
+			Enumeration<URL> resources = classLoader.getResources(packagePath);
+			while (resources.hasMoreElements()) {
+				URL resource = resources.nextElement();
+				if (resource == null) {
+					return result;
+				}
+
+				if ("file".equals(resource.getProtocol())) {
+					scanDirectory(
+						new File(resource.toURI()), basePackage, clazz, result);
+				} else if ("jar".equals(resource.getProtocol())) {
+					scanJar(resource, packagePath, clazz, result);
+				}
 			}
 
-			if ("file".equals(resource.getProtocol())) {
-				File file = new File(resource.getFile());
-				scanDirectory(file,basePackage, clazz, result);
-			}
 		} catch (Exception e) {
 			throw new BeansException("scan package fail ",
 				e
 			);
 		}
 		return result;
+	}
+
+	private void scanJar(
+		URL resource,
+		String packagePath,
+		Class<? extends Annotation> clazz,
+		Set<Class<?>> result
+	) throws IOException {
+		JarURLConnection connection = (JarURLConnection) resource.openConnection();
+		// Own this JarFile so closing it cannot invalidate a cached class-loader resource.
+		connection.setUseCaches(false);
+		String prefix = packagePath.endsWith("/") ? packagePath : packagePath + "/";
+		try (JarFile jarFile = connection.getJarFile()) {
+			Enumeration<JarEntry> entries = jarFile.entries();
+			while (entries.hasMoreElements()) {
+				JarEntry entry = entries.nextElement();
+				String name = entry.getName();
+				if (entry.isDirectory() || !name.startsWith(prefix) || !name.endsWith(".class")
+					|| name.endsWith("/module-info.class") || name.endsWith("/package-info.class")) {
+					continue;
+				}
+				String className = name.substring(0, name.length() - ".class".length()).replace('/', '.');
+				addCandidate(className, clazz, result);
+			}
+		}
 	}
 
 	private void scanDirectory(
@@ -84,16 +121,20 @@ public class ClassPathScanningCandidateComponentProvider {
 			String simpleClassName = fileName.substring(0, fileName.length() - 6);
 			String className = packageName + "." + simpleClassName;
 
-			try {
-				Class<?> clazz = Class.forName(className, false, Thread.currentThread().getContextClassLoader());
-				if (isCandidateComponent(clazz) && hasAnnotation(clazz, annotationClass)) {
-					result.add(clazz);
-				}
-			} catch (ClassNotFoundException e) {
-				throw new RuntimeException(e);
-			}
+			addCandidate(className, annotationClass, result);
 		}
 
+	}
+
+	private void addCandidate(String className, Class<? extends Annotation> annotationClass, Set<Class<?>> result) {
+		try {
+			Class<?> type = Class.forName(className, false, Thread.currentThread().getContextClassLoader());
+			if (isCandidateComponent(type) && hasAnnotation(type, annotationClass)) {
+				result.add(type);
+			}
+		} catch (ClassNotFoundException error) {
+			throw new BeansException("Could not load scanned class " + className, error);
+		}
 	}
 
 	protected boolean isCandidateComponent(

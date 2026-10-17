@@ -33,6 +33,9 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 		if (isAlias(name)) {
 			throw new BeansException("Bean name is already an alias: " + name);
 		}
+		if (beanDefinitionMap.containsKey(name)) {
+			throw new BeansException("Bean name is already registered: " + name);
+		}
 		beanDefinitionMap.put(name, beanDefinition);
 	}
 

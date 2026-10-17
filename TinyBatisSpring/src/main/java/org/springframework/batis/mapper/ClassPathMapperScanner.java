@@ -1,5 +1,6 @@
 package org.springframework.batis.mapper;
 
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.batis.annotations.Mapper;
@@ -25,12 +26,14 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 	}
 
 	@Override
-	public void doScan(String... basePackages) {
+	public Set<String> doScan(String... basePackages) {
+		Set<String> scannedNames = new LinkedHashSet<>();
 		BeanDefinitionRegistry registry = getRegistry();
 		for (String basePackage : basePackages) {
 			Set<Class<?>> classes = scan(basePackage, Mapper.class);
 			for (Class<?> clazz : classes) {
 				String beanName = clazz.getName();
+				scannedNames.add(beanName);
 				if (registry.containsBeanDefinition(beanName)) {
 					checkCompatibleMapper(registry, beanName);
 					continue;
@@ -50,6 +53,7 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 				);
 			}
 		}
+		return scannedNames;
 	}
 
 	private void checkCompatibleMapper(BeanDefinitionRegistry registry, String beanName) {

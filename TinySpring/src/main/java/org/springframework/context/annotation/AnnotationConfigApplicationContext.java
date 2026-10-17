@@ -21,8 +21,16 @@ public class AnnotationConfigApplicationContext extends AbstractRefreshableAppli
 	@Override
 	protected void loadBeanDefinitions(DefaultListableBeanFactory beanFactory) throws BeansException {
 		for (Class<?> type : configurationClasses) {
+			String name = AnnotationBeanNameGenerator.generateBeanName(type);
+			if (beanFactory.containsBeanDefinition(name)) {
+				BeanDefinition existing = beanFactory.getBeanDefinition(name);
+				if (existing.getFactoryMethod() == null && existing.getBeanClass().equals(type)) {
+					continue;
+				}
+				throw new BeansException("Conflicting component name: " + name);
+			}
 			beanFactory.registerBeanDefinition(
-				type.getName(), new BeanDefinition(type));
+				name, new BeanDefinition(type));
 		}
 	}
 

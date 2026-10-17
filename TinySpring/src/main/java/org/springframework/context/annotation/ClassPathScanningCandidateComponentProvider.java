@@ -26,7 +26,6 @@ public class ClassPathScanningCandidateComponentProvider {
 	public Set<BeanDefinition> findCandidateComponents(String basePackage) {
 		Set<BeanDefinition> candidate = new LinkedHashSet<>();
 
-
 		Set<Class<?>> classes = scan(basePackage, Component.class);
 		for (Class<?> clazz : classes) {
 			BeanDefinition definition = new BeanDefinition(clazz);

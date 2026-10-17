@@ -1,15 +1,14 @@
 package org.springframework.context.annotation;
 
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
-import org.springframework.stereotype.Controller;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
-import org.springframework.stereotype.Component;
-import org.springframework.stereotype.ControllerAdvice;
 
 /**
  * @author hch
@@ -28,20 +27,36 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 	public ClassPathBeanDefinitionScanner() {
 	}
 
-	public void doScan(String... basePackages) {
+	public Set<String> doScan(String... basePackages) {
+		Set<String> scannedNames = new LinkedHashSet<>();
 		for (String basePackage : basePackages) {
+			basePackage = basePackage.trim();
 			Set<BeanDefinition> candidates = findCandidateComponents(basePackage);
 			for (BeanDefinition candidate : candidates) {
 				String beanScope = resolveBeanScope(candidate);
 				if (StringUtils.isNotBlank(beanScope)) {
 					candidate.setScope(beanScope);
 				}
-				String beanName = determineBeanName(candidate);
+				String beanName = AnnotationBeanNameGenerator.generateBeanName(candidate.getBeanClass());
+				scannedNames.add(beanName);
+				if (registry.containsBeanDefinition(beanName)) {
+					BeanDefinition existing = registry.getBeanDefinition(beanName);
+					if (existing.getFactoryMethod() == null
+						&& existing.getBeanClass().equals(candidate.getBeanClass())) {
+						continue;
+					}
+					throw new BeansException("Conflicting component name: " + beanName);
+				}
 				registry.registerBeanDefinition(beanName, candidate);
 			}
 		}
 
-		registry.registerBeanDefinition(AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME, new BeanDefinition(AutowiredAnnotationBeanPostProcessor.class));
+		if (!registry.containsBeanDefinition(AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME)) {
+			registry.registerBeanDefinition(
+				AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME,
+				new BeanDefinition(AutowiredAnnotationBeanPostProcessor.class));
+		}
+		return scannedNames;
 	}
 
 	private String resolveBeanScope(BeanDefinition beanDefinition) {
@@ -51,36 +66,6 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 			return scope.value();
 		}
 		return "";
-	}
-
-	private String determineBeanName(BeanDefinition beanDefinition) {
-		Class<?> type = beanDefinition.getBeanClass();
-		ControllerAdvice advice =
-			type.getAnnotation(ControllerAdvice.class);
-
-		if (advice != null && StringUtils.isNotBlank(advice.value())) {
-			return advice.value();
-		}
-
-		Controller controller = type.getAnnotation(Controller.class);
-		if (controller != null
-			&& StringUtils.isNotBlank(controller.value())) {
-			return controller.value();
-		}
-
-		Component component = type.getAnnotation(Component.class);
-		if (component != null
-			&& StringUtils.isNotBlank(component.value())) {
-			return component.value();
-		}
-
-		Configuration configuration = type.getAnnotation(Configuration.class);
-		if (configuration != null
-			&& StringUtils.isNotBlank(configuration.value())) {
-			return configuration.value();
-		}
-
-		return StringUtils.uncapitalize(type.getSimpleName());
 	}
 
 	public BeanDefinitionRegistry getRegistry() {

@@ -21,7 +21,7 @@ public class ConfigurationClassParser {
 	private final Set<Class<?>> processedClasses = new HashSet<>();
 
 	public void process(Class<?> configurationClass, BeanDefinitionRegistry registry) {
-		process(configurationClass.getName(), configurationClass, registry);
+		process(AnnotationBeanNameGenerator.generateBeanName(configurationClass), configurationClass, registry);
 	}
 
 	public void process(
@@ -31,6 +31,20 @@ public class ConfigurationClassParser {
 	) {
 		if (!processedClasses.add(configurationClass)) {
 			return;
+		}
+		ComponentScan componentScan = configurationClass.getAnnotation(ComponentScan.class);
+		if (componentScan != null) {
+			ClassPathBeanDefinitionScanner scanner =
+				new ClassPathBeanDefinitionScanner(registry);
+			String[] paths = componentScan.value();
+			if (paths.length == 0) {
+				paths = new String[]{configurationClass.getPackageName()};
+			}
+			Set<String> scannedNames = scanner.doScan(paths);
+			for (String name : scannedNames) {
+				Class<?> type = registry.getBeanDefinition(name).getBeanClass();
+				process(name, type, registry);
+			}
 		}
 		for (Method method : getCandidateMethods(configurationClass)) {
 			Bean bean = method.getAnnotation(Bean.class);
@@ -75,8 +89,13 @@ public class ConfigurationClassParser {
 			if (processedClasses.contains(importedClass)) {
 				continue;
 			}
-			String beanName = importedClass.getName();
-			if (!registry.containsBeanDefinition(beanName)) {
+			String beanName = AnnotationBeanNameGenerator.generateBeanName(importedClass);
+			if (registry.containsBeanDefinition(beanName)) {
+				BeanDefinition existing = registry.getBeanDefinition(beanName);
+				if (existing.getFactoryMethod() != null || !existing.getBeanClass().equals(importedClass)) {
+					throw new BeansException("Conflicting imported bean name: " + beanName);
+				}
+			} else {
 				registry.registerBeanDefinition(
 					beanName, new BeanDefinition(importedClass));
 			}

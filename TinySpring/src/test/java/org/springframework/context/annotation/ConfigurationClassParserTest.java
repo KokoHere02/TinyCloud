@@ -24,10 +24,10 @@ public class ConfigurationClassParserTest {
     }
 
     @Test
-    public void ordinaryImportUsesFullyQualifiedNameAndCanBeInstantiated() {
+    public void ordinaryImportUsesDefaultBeanNameAndCanBeInstantiated() {
         parser.process(OrdinaryConfig.class, registry);
-        assertEquals(ImportedBean.class, registry.getBeanDefinition(ImportedBean.class.getName()).getBeanClass());
-        assertTrue(registry.getBean(ImportedBean.class.getName()) instanceof ImportedBean);
+        assertEquals(ImportedBean.class, registry.getBeanDefinition("importedBean").getBeanClass());
+        assertTrue(registry.getBean("importedBean") instanceof ImportedBean);
     }
 
     @Test
@@ -48,7 +48,7 @@ public class ConfigurationClassParserTest {
     @Test
     public void cyclicMetaAnnotationsDoNotPreventCollectingImports() {
         parser.process(CyclicConfig.class, registry);
-        assertTrue(registry.containsBeanDefinition(ImportedBean.class.getName()));
+        assertTrue(registry.containsBeanDefinition("importedBean"));
     }
 
     @Test
@@ -87,7 +87,9 @@ public class ConfigurationClassParserTest {
         @Override
         public void registerBeanDefinitions(Class<?> importingClass, BeanDefinitionRegistry registry) {
             importers.add(importingClass);
-            registry.registerBeanDefinition("registeredByRegistrar", new BeanDefinition(ImportedBean.class));
+            if (!registry.containsBeanDefinition("registeredByRegistrar")) {
+                registry.registerBeanDefinition("registeredByRegistrar", new BeanDefinition(ImportedBean.class));
+            }
         }
     }
 

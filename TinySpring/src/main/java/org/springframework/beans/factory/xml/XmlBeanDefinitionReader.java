@@ -103,6 +103,12 @@ public class XmlBeanDefinitionReader extends AbstractBeanDefinitionReader {
 				throw new BeansException("Cannot find class [" + className + "]");
 			}
 			beanName = StringUtils.isBlank(beanId) ? beanName : beanId;
+			if (StringUtils.isBlank(beanName)) {
+				int index = 0;
+				do {
+					beanName = className + "#" + index++;
+				} while (getRegistry().containsBeanDefinition(beanName));
+			}
 
 			BeanDefinition beanDefinition = new BeanDefinition(clazz);
 			beanDefinition.setLazyInit(Boolean.parseBoolean(beanLazy));

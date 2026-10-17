@@ -82,6 +82,54 @@ public class XmlBeanDefinitionReaderTest {
     }
 
     @Test
+    public void shouldInstantiateBeanWithoutIdOrName() {
+        reader.loadBeanDefinitions(xml(
+                "<bean class='org.springframework.testfixture.beans.Car'>"
+                + "<property name='brand' value='porsche'/></bean>"));
+
+        beanFactory.preInstantiateSingletons();
+
+        assertEquals(1, beanFactory.getBeanDefinitionsName().length);
+        String name = beanFactory.getBeanDefinitionsName()[0];
+        assertNotNull(name);
+        assertFalse(name.isBlank());
+        Car car = beanFactory.getBean(Car.class);
+        assertEquals("porsche", car.getBrand());
+        assertSame(car, beanFactory.getBean(name));
+    }
+
+    @Test
+    public void shouldKeepMultipleAnonymousBeansAcrossResources() {
+        reader.loadBeanDefinitions(xml(
+                "<bean class='org.springframework.testfixture.beans.Car'>"
+                + "<property name='brand' value='first'/></bean>"));
+        reader.loadBeanDefinitions(xml(
+                "<bean id=' ' name=' ' class='org.springframework.testfixture.beans.Car'>"
+                + "<property name='brand' value='second'/></bean>"));
+
+        java.util.Map<String, Car> cars = beanFactory.getBeansOfType(Car.class);
+        assertEquals(2, cars.size());
+        assertEquals(java.util.Set.of("first", "second"), cars.values().stream()
+                .map(Car::getBrand).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    public void generatedNameShouldSkipExistingDefinitionAndAlias() {
+        String base = Car.class.getName();
+        reader.loadBeanDefinitions(xml("<bean id='" + base + "#0' class='"
+                + Car.class.getName() + "'/>"));
+        Object original = beanFactory.getBean(base + "#0");
+        beanFactory.registerAlias(base + "#0", base + "#1");
+
+        reader.loadBeanDefinitions(xml("<bean class='" + Car.class.getName() + "'/>"));
+
+        assertEquals(2, beanFactory.getBeansOfType(Car.class).size());
+        assertSame(original, beanFactory.getBean(base + "#0"));
+        assertSame(original, beanFactory.getBean(base + "#1"));
+        assertNotSame(original, beanFactory.getBean(base + "#2"));
+    }
+
+    @Test
     public void shouldRejectDuplicateBeanWithoutReplacingOriginal() throws Exception {
         reader.loadBeanDefinitions(xml(
                 "<bean id='car' class='org.springframework.testfixture.beans.Car'/>"));

@@ -15,7 +15,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.Test;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.web.servlet.handler.BeanNameUrlHandlerMapping;
 import org.springframework.web.servlet.mvc.Controller;
+import org.springframework.web.servlet.mvc.SimpleControllerHandlerAdapter;
 
 import static org.junit.Assert.*;
 
@@ -146,8 +151,76 @@ public class DispatcherServletTest {
         for (String location : new String[] {null, "   "}) {
             DispatcherServlet servlet = new DispatcherServlet();
             ServletException error = assertThrows(ServletException.class, () -> servlet.init(config(location)));
-            assertTrue(error.getMessage().contains("Missing contextConfigLocation"));
+            assertTrue(error.getMessage().contains("Configure exactly one"));
         }
+    }
+
+    @Test
+    public void javaConfigurationStartsMvcHandlesRequestAndClosesBeans() throws Exception {
+        InspectableServlet servlet = new InspectableServlet();
+        try {
+            servlet.init(config(null, " " + JavaWebConfig.class.getName() + ", "
+                    + JavaServiceConfig.class.getName() + " "));
+            assertTrue(servlet.context instanceof AnnotationConfigApplicationContext);
+            Response response = new Response();
+            servlet.service(request("GET", "/hello", ""), response.proxy());
+            assertEquals("Hello TinyMVC", response.body.toString());
+            assertEquals(1, servlet.greeting().calls);
+            assertFalse(servlet.service.destroyed);
+        } finally {
+            servlet.destroy();
+        }
+        assertTrue(servlet.service.destroyed);
+    }
+
+    @Test
+    public void bothConfigurationModesAreRejected() {
+        ServletException error = assertThrows(ServletException.class, () ->
+                new DispatcherServlet().init(config("classpath:mvc/dispatcher.xml", JavaWebConfig.class.getName())));
+        assertTrue(error.getMessage().contains("Configure exactly one"));
+    }
+
+    @Test
+    public void commaOnlyConfigurationReportsTheSelectedParameter() {
+        for (String parameter : new String[]{"contextConfigLocation", "contextConfigClasses"}) {
+            ServletConfig config = parameter.equals("contextConfigLocation")
+                    ? config(" , , ", null) : config(null, " , , ");
+            ServletException error = assertThrows(ServletException.class, () -> new DispatcherServlet().init(config));
+            assertEquals("Missing " + parameter, error.getMessage());
+        }
+    }
+
+    @Test
+    public void missingConfigurationClassPreservesClassLoadingFailure() {
+        ServletException error = assertThrows(ServletException.class, () ->
+                new DispatcherServlet().init(config(null, "missing.Configuration")));
+        assertTrue(error.getCause() instanceof ClassNotFoundException);
+        assertTrue(error.getCause().getMessage().contains("missing.Configuration"));
+    }
+
+    @Test
+    public void failedJavaMvcInitializationClosesCreatedContext() {
+        InspectableServlet servlet = new InspectableServlet();
+        ServletException error = assertThrows(ServletException.class, () ->
+                servlet.init(config(null, JavaServiceConfig.class.getName())));
+        assertTrue(error.getCause().getMessage().contains("HandlerMapping and HandlerAdapter"));
+        assertTrue(servlet.service.destroyed);
+    }
+
+    @Configuration
+    public static class JavaWebConfig {
+        @Bean public BeanNameUrlHandlerMapping handlerMapping() { return new BeanNameUrlHandlerMapping(); }
+        @Bean public SimpleControllerHandlerAdapter handlerAdapter() { return new SimpleControllerHandlerAdapter(); }
+        @Bean("/hello") public HelloController helloController(GreetingService greetingService) {
+            HelloController controller = new HelloController();
+            controller.setGreetingService(greetingService);
+            return controller;
+        }
+    }
+
+    @Configuration
+    public static class JavaServiceConfig {
+        @Bean public GreetingService greetingService() { return new GreetingService(); }
     }
 
     @Test
@@ -168,15 +241,21 @@ public class DispatcherServletTest {
     }
 
     private static ServletConfig config(String location) {
+        return config(location, null);
+    }
+
+    private static ServletConfig config(String location, String classes) {
+        java.util.Map<String, String> parameters = new java.util.HashMap<>();
+        if (location != null) parameters.put("contextConfigLocation", location);
+        if (classes != null) parameters.put("contextConfigClasses", classes);
         return new ServletConfig() {
             @Override public String getServletName() { return "dispatcher"; }
             @Override public ServletContext getServletContext() { return null; }
             @Override public String getInitParameter(String name) {
-                return "contextConfigLocation".equals(name) ? location : null;
+                return parameters.get(name);
             }
             @Override public java.util.Enumeration<String> getInitParameterNames() {
-                return Collections.enumeration(location == null ? Collections.emptyList()
-                    : Collections.singletonList("contextConfigLocation"));
+                return Collections.enumeration(parameters.keySet());
             }
         };
     }

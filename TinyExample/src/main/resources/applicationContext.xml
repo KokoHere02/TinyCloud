@@ -16,6 +16,9 @@
     <bean id="handlerAdapter"
           class="org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter"/>
 
+    <bean id="defaultHandlerExceptionResolver"
+          class="org.springframework.web.method.DefaultHandlerExceptionResolver"/>
+
     <context:component-scan base-package="org.springframework.example"/>
 <!--    <bean id="userMapper" class="org.springframework.example.mapper.UserMapper"/>-->
 

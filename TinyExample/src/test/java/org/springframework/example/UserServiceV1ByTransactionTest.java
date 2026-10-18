@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import static org.junit.Assert.*;
 
-public class UserServiceByTransactionTest {
+public class UserServiceV1ByTransactionTest {
     private DataSource dataSource;
     private Connection keeper;
     private ClassPathXmlApplicationContext factory;
@@ -26,7 +26,8 @@ public class UserServiceByTransactionTest {
     @Before
     public void setUp() throws Exception {
         factory = new ClassPathXmlApplicationContext(new String[] {
-                "classpath:transaction-test-datasource.xml", "classpath:transaction-context.xml"});
+                "classpath:annotation-infrastructure.xml", "classpath:transaction-test-datasource.xml",
+                "classpath:transaction-context.xml"});
         dataSource = factory.getBean(DataSource.class);
         keeper = dataSource.getConnection();
         try (Statement statement = keeper.createStatement()) {

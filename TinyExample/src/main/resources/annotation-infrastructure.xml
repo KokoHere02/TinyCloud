@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans>
+    <!-- Use the scanner's canonical name so component scanning reuses this processor. -->
+    <bean id="org.springframework.context.annotation.internalAutowiredAnnotationProcessor"
+          class="org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor"/>
+</beans>

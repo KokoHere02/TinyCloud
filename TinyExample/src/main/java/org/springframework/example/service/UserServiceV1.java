@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component;
  * @author hch
  * @date 2026/10/7
  */
-@Component
-public class UserService {
+@Component("UserServiceV1")
+public class UserServiceV1 {
 
 	private final SqlSessionFactory sessionFactory =
 		builderSqlSessionFactory();

@@ -7,11 +7,15 @@ import org.apache.catalina.Context;
 import org.apache.catalina.Wrapper;
 import org.apache.catalina.startup.Tomcat;
 
+import org.springframework.batis.annotation.MapperScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.DispatcherServlet;
 
+@Configuration
+@MapperScan(basePackages = {"org.springframework.example.mapper"})
 public class Application {
 	public static void main(String[] args) throws Exception {
-		String config = "classpath:applicationContext.xml,classpath:tinybatis-config.xml";
+		String config = "classpath:annotation-infrastructure.xml,classpath:applicationContext.xml,classpath:transaction-context.xml,classpath:transaction-datasource.xml";
 		new Application().tomcatSetUp(8080, config);
 	}
 

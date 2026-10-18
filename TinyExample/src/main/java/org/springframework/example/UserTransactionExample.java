@@ -11,7 +11,8 @@ public class UserTransactionExample {
     /** IDE 运行需添加 VM 参数：--add-opens=java.base/java.lang=ALL-UNNAMED。 */
     public static void main(String[] args) throws Exception {
         ClassPathXmlApplicationContext context = new ClassPathXmlApplicationContext(new String[] {
-                "classpath:transaction-datasource.xml", "classpath:transaction-context.xml"});
+                "classpath:annotation-infrastructure.xml", "classpath:transaction-datasource.xml",
+                "classpath:transaction-context.xml"});
         try {
             UserMapper mapper = context.getBean(UserMapper.class);
             UserServiceByTransaction service = context.getBean(UserServiceByTransaction.class);

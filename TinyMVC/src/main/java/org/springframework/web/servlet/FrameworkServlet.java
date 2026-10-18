@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.support.ClassPathXmlApplicationContext;
 
 /**
@@ -20,23 +21,44 @@ public abstract class FrameworkServlet extends HttpServletBean {
 	private ConfigurableApplicationContext applicationContext;
 	public static final String CONTEXT_CONFIG_LOCATION =
 		"contextConfigLocation";
+
+	public static final String CONTEXT_CONFIG_CLASSES =
+		"contextConfigClasses";
+
+
 	@Override
 	protected void initServletBean() throws ServletException {
 		String location = getInitParameter(CONTEXT_CONFIG_LOCATION);
-		if (location == null || location.isBlank()) {
-			throw new ServletException("Missing contextConfigLocation");
+		String classes = getInitParameter(CONTEXT_CONFIG_CLASSES);
+
+		boolean hasLocation = location != null && !location.isBlank();
+		boolean hasClasses = classes != null && !classes.isBlank();
+
+		if (hasLocation == hasClasses) {
+			throw new ServletException(
+				"Configure exactly one of contextConfigLocation or contextConfigClasses");
+		}
+		String parameterName = hasLocation ? CONTEXT_CONFIG_LOCATION : CONTEXT_CONFIG_CLASSES;
+		String[] values = Arrays.stream((hasLocation ? location : classes).split(","))
+			.map(String::trim)
+			.filter(value -> !value.isEmpty())
+			.toArray(String[]::new);
+		if (values.length == 0) {
+			throw new ServletException("Missing " + parameterName);
 		}
 		try {
-
-			String[] locations = Arrays.stream(location.split(","))
-				.map(String::trim)
-				.filter(path -> !path.isEmpty())
-				.toArray(String[]::new);
-			if (locations.length == 0) {
-				throw new ServletException("Missing contextConfigLocation");
+			if (hasLocation) {
+				applicationContext = new ClassPathXmlApplicationContext(values);
+			} else {
+				Class<?>[] configurationClasses = new Class<?>[values.length];
+				ClassLoader classLoader =
+					Thread.currentThread().getContextClassLoader();
+				for (int i = 0; i < values.length; i++) {
+					configurationClasses[i] =
+						Class.forName(values[i], false, classLoader);
+				}
+				applicationContext = new AnnotationConfigApplicationContext(configurationClasses);
 			}
-
-			applicationContext = new ClassPathXmlApplicationContext(locations);
 			onRefresh(applicationContext);
 		} catch (Exception e) {
 			if (applicationContext != null) {

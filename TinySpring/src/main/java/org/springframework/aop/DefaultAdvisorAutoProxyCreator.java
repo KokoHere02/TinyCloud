@@ -41,6 +41,9 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 		if (isInfrastructureClass(bean.getClass())) {
 			return bean;
 		}
+		if (isAdviceCurrentlyInCreation()) {
+			return bean;
+		}
 
 		List<PointcutAdvisor> advisors = new ArrayList<>();
 		for (String name : beanFactory.getBeanNamesForType(PointcutAdvisor.class)) {
@@ -76,6 +79,16 @@ public class DefaultAdvisorAutoProxyCreator implements InstantiationAwareBeanPos
 			Advice.class.isAssignableFrom(clazz) ||
 			Pointcut.class.isAssignableFrom(clazz) ||
 			Advisor.class.isAssignableFrom(clazz);
+	}
+
+
+	private boolean isAdviceCurrentlyInCreation() {
+		for (String name : beanFactory.getBeanNamesForType(Advice.class)) {
+			if (beanFactory.isCurrentlyInCreation(name)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override

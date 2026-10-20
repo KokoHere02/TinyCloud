@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.web.bind.MethodNotAllowedException;
 import org.springframework.web.bind.NoHandlerFoundException;
 import org.springframework.web.enums.RequestMethod;
@@ -25,12 +26,19 @@ import org.springframework.web.util.AllowedMethods;
  * @author hch
  * @date 2026/10/2
  */
-public class DispatcherServlet extends FrameworkServlet{
+public class DispatcherServlet extends FrameworkServlet {
 
 	private List<HandlerMapping> handlerMappings = List.of();
 	private List<HandlerAdapter> handlerAdapters = List.of();
 	private List<ViewResolver> viewResolvers = List.of();
 	private List<HandlerExceptionResolver> resolvers = List.of();
+
+	public DispatcherServlet() {
+	}
+
+	public DispatcherServlet(ConfigurableApplicationContext context) {
+		super(context);
+	}
 
 	@Override
 	protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {

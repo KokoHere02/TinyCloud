@@ -2,6 +2,7 @@ package org.springframework.web.servlet;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,15 +20,26 @@ import org.springframework.context.support.ClassPathXmlApplicationContext;
 public abstract class FrameworkServlet extends HttpServletBean {
 
 	private ConfigurableApplicationContext applicationContext;
+	private boolean ownsApplicationContext;
 	public static final String CONTEXT_CONFIG_LOCATION =
 		"contextConfigLocation";
 
 	public static final String CONTEXT_CONFIG_CLASSES =
 		"contextConfigClasses";
 
+	protected FrameworkServlet() {
+	}
+
+	protected FrameworkServlet(ConfigurableApplicationContext applicationContext) {
+		this.applicationContext = Objects.requireNonNull(applicationContext);
+	}
 
 	@Override
 	protected void initServletBean() throws ServletException {
+		if (applicationContext != null && !ownsApplicationContext) {
+			onRefresh(applicationContext);
+			return;
+		}
 		String location = getInitParameter(CONTEXT_CONFIG_LOCATION);
 		String classes = getInitParameter(CONTEXT_CONFIG_CLASSES);
 
@@ -47,6 +59,7 @@ public abstract class FrameworkServlet extends HttpServletBean {
 			throw new ServletException("Missing " + parameterName);
 		}
 		try {
+			ownsApplicationContext = true;
 			if (hasLocation) {
 				applicationContext = new ClassPathXmlApplicationContext(values);
 			} else {
@@ -61,7 +74,7 @@ public abstract class FrameworkServlet extends HttpServletBean {
 			}
 			onRefresh(applicationContext);
 		} catch (Exception e) {
-			if (applicationContext != null) {
+			if (ownsApplicationContext && applicationContext != null) {
 				try {
 					applicationContext.close();
 				} catch (Exception closeException) {
@@ -125,7 +138,7 @@ public abstract class FrameworkServlet extends HttpServletBean {
 	@Override
 	public void destroy() {
 		try {
-			if (applicationContext != null) {
+			if (ownsApplicationContext && applicationContext != null) {
 				applicationContext.close();
 			}
 		} finally {

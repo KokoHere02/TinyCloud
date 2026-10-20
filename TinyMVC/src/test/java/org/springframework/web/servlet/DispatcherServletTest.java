@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.junit.Test;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -56,6 +57,8 @@ public class DispatcherServletTest {
     private static class InspectableServlet extends DispatcherServlet {
         ApplicationContext context;
         GreetingService service;
+        InspectableServlet() {}
+        InspectableServlet(ConfigurableApplicationContext context) { super(context); }
         @Override
         protected void onRefresh(ApplicationContext context) throws ServletException {
             this.context = context;
@@ -143,6 +146,43 @@ public class DispatcherServletTest {
         GreetingService service = servlet.greeting();
         assertFalse(service.destroyed);
         servlet.destroy();
+        assertTrue(service.destroyed);
+    }
+
+    @Test
+    public void externalContextIsSharedAndRemainsOpenAfterServletDestruction() throws Exception {
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(
+            JavaWebConfig.class, JavaServiceConfig.class);
+        InspectableServlet servlet = new InspectableServlet(context);
+        GreetingService service = context.getBean(GreetingService.class);
+        try {
+            servlet.init(config(null));
+            assertSame(context, servlet.context);
+            Response response = new Response();
+            servlet.service(request("GET", "/hello", ""), response.proxy());
+            assertEquals("Hello TinyMVC", response.body.toString());
+            assertEquals(1, service.calls);
+            servlet.destroy();
+            assertFalse(service.destroyed);
+            assertSame(service, context.getBean(GreetingService.class));
+        } finally {
+            context.close();
+        }
+        assertTrue(service.destroyed);
+    }
+
+    @Test
+    public void failedServletInitializationDoesNotCloseExternalContext() {
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(JavaServiceConfig.class);
+        GreetingService service = context.getBean(GreetingService.class);
+        InspectableServlet servlet = new InspectableServlet(context);
+        try {
+            assertThrows(ServletException.class, () -> servlet.init(config(null)));
+            servlet.destroy();
+            assertFalse(service.destroyed);
+        } finally {
+            context.close();
+        }
         assertTrue(service.destroyed);
     }
 

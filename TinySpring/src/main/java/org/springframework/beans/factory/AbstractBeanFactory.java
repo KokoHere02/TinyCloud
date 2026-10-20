@@ -28,6 +28,15 @@ public abstract class AbstractBeanFactory extends DefaultSingletonBeanRegistry i
 	private final Map<String, Object> factoryBeanObjectCache = new HashMap<>();
 	private final Map<String, String> aliases = new HashMap<>();
 
+	@Override
+	public void destroySingletons() {
+		try {
+			super.destroySingletons();
+		} finally {
+			factoryBeanObjectCache.clear();
+		}
+	}
+
 	public void registerAlias(String beanName, String alias) {
 		if (beanName == null || beanName.isBlank() || alias == null || alias.isBlank()
 			|| beanName.startsWith("&") || alias.startsWith("&")) {

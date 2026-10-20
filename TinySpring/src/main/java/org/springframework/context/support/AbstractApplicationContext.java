@@ -1,6 +1,7 @@
 package org.springframework.context.support;
 
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
@@ -16,6 +17,8 @@ import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.SimpleApplicationEventMulticaster;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
 
 /**
@@ -29,12 +32,57 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 	public static final String CONVERSION_SERVICE_BEAN_NAME = "conversionService";
 
 	private ApplicationEventMulticaster applicationEventMulticaster;
+	private final Object lifecycleMonitor = new Object();
+	private boolean active;
+	private boolean closed;
+	private Thread shutdownHook;
+	private volatile Environment environment = new StandardEnvironment();
 
 	public AbstractApplicationContext() {
 	}
 
 	@Override
+	public Environment getEnvironment() {
+		return environment;
+	}
+
+	/** Configure the environment before refreshing the context. */
+	@Override
+	public void setEnvironment(Environment environment) {
+		Objects.requireNonNull(environment, "Environment must not be null");
+		synchronized (lifecycleMonitor) {
+			if (active) {
+				throw new IllegalStateException("Environment must be configured before refresh");
+			}
+			this.environment = environment;
+		}
+	}
+
+	@Override
 	public void refresh() throws BeansException {
+		synchronized (lifecycleMonitor) {
+			if (active) {
+				close();
+			}
+			closed = false;
+			applicationEventMulticaster = null;
+			try {
+				refreshContext();
+			} catch (RuntimeException | Error failure) {
+				active = false;
+				try {
+					close();
+				} catch (RuntimeException | Error cleanupFailure) {
+					if (failure != cleanupFailure) {
+						failure.addSuppressed(cleanupFailure);
+					}
+				}
+				throw failure;
+			}
+		}
+	}
+
+	private void refreshContext() {
 		refreshBeanFactory();
 		ConfigurableListableBeanFactory beanFactory = getBeanFactory();
 
@@ -52,6 +100,7 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 		finishBeanFactoryInitialization(beanFactory);
 
+		active = true;
 		finishRefresh();
 	}
 
@@ -154,22 +203,72 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 
 	@Override
 	public void close() {
-		doClose();
+		synchronized (lifecycleMonitor) {
+			try {
+				doClose();
+			} finally {
+				if (shutdownHook != null) {
+					if (Thread.currentThread() != shutdownHook) {
+						try {
+							Runtime.getRuntime().removeShutdownHook(shutdownHook);
+						} catch (IllegalStateException ignored) {
+							// JVM shutdown has begun; the hook will see the closed flag.
+						}
+					}
+					shutdownHook = null;
+				}
+			}
+		}
 	}
 
 	@Override
 	public void registerShutdownHook() {
-		Thread shutdownHook = new Thread() {
-			public void run() {
-				doClose();
+		synchronized (lifecycleMonitor) {
+			if (closed) {
+				throw new IllegalStateException("Cannot register shutdown hook for a closed context");
 			}
-		};
-		Runtime.getRuntime().addShutdownHook(shutdownHook);
+			if (shutdownHook == null) {
+				Thread hook = new Thread(this::close, "TinyCloudShutdownHook");
+				Runtime.getRuntime().addShutdownHook(hook);
+				shutdownHook = hook;
+			}
+		}
 	}
 
 	protected void doClose() {
-		publishEvent(new ContextClosedEvent(this));
-		destroyBeans();
+		synchronized (lifecycleMonitor) {
+			if (closed) {
+				return;
+			}
+			closed = true;
+			Throwable failure = null;
+			try {
+				if (active && applicationEventMulticaster != null) {
+					publishEvent(new ContextClosedEvent(this));
+				}
+			} catch (RuntimeException | Error eventFailure) {
+				failure = eventFailure;
+			}
+			try {
+				if (getBeanFactory() != null) {
+					destroyBeans();
+				}
+			} catch (RuntimeException | Error destroyFailure) {
+				if (failure == null) {
+					failure = destroyFailure;
+				} else if (failure != destroyFailure) {
+					failure.addSuppressed(destroyFailure);
+				}
+			} finally {
+				active = false;
+			}
+			if (failure instanceof RuntimeException exception) {
+				throw exception;
+			}
+			if (failure instanceof Error error) {
+				throw error;
+			}
+		}
 	}
 
 	protected void destroyBeans() {

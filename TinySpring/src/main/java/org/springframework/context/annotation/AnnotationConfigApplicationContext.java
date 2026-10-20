@@ -1,5 +1,9 @@
 package org.springframework.context.annotation;
 
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.Set;
+
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -11,11 +15,27 @@ import org.springframework.context.support.AbstractRefreshableApplicationContext
  */
 public class AnnotationConfigApplicationContext extends AbstractRefreshableApplicationContext {
 
-	private final Class<?>[] configurationClasses;
+	private final Set<Class<?>> configurationClasses = new LinkedHashSet<>();
 
-	public AnnotationConfigApplicationContext(Class<?>[] configurationClasses) {
-		this.configurationClasses = configurationClasses;
+	/** Create an unrefreshed context for programmatic registration. */
+	public AnnotationConfigApplicationContext() {
+	}
+
+	/** Register the supplied classes and refresh immediately, preserving existing usage. */
+	public AnnotationConfigApplicationContext(Class<?>... configurationClasses) {
+		register(configurationClasses);
 		refresh();
+	}
+
+	/** Queue configuration classes to be loaded during refresh; do not create beans here. */
+	public void register(Class<?>... configurationClasses) {
+		Objects.requireNonNull(configurationClasses, "Configuration classes must not be null");
+		for (Class<?> configurationClass : configurationClasses) {
+			Objects.requireNonNull(configurationClass, "Configuration class must not be null");
+		}
+		for (Class<?> configurationClass : configurationClasses) {
+			this.configurationClasses.add(configurationClass);
+		}
 	}
 
 	@Override

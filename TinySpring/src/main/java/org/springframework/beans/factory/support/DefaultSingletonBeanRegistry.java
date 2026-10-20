@@ -71,15 +71,27 @@ public class DefaultSingletonBeanRegistry implements SingletonBeanRegistry {
 
 	public void destroySingletons() {
 		ArrayList<String> beanNames = new ArrayList<>(disposableBeans.keySet());
+		BeansException failure = null;
 		for (String beanName : beanNames) {
 			DisposableBean disposableBean = disposableBeans.remove(beanName);
 			try {
 				disposableBean.destroy();
-			} catch (Exception e) {
-				throw new BeansException("Destroy method on bean with name '" + beanName + "' threw an exception", e);
+			} catch (Exception | Error e) {
+				BeansException beanFailure = new BeansException(
+					"Destroy method on bean with name '" + beanName + "' threw an exception", e);
+				if (failure == null) {
+					failure = beanFailure;
+				} else {
+					failure.addSuppressed(beanFailure);
+				}
 			}
 		}
-
+		singletonObjects.clear();
+		earlySingletonObjects.clear();
+		singletonFactories.clear();
+		if (failure != null) {
+			throw failure;
+		}
 	}
 
 }

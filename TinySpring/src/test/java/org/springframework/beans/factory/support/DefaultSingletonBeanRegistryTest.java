@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.beans.BeansException;
 
 import static org.junit.Assert.*;
 
@@ -118,5 +119,31 @@ public class DefaultSingletonBeanRegistryTest {
         assertFalse(registry.singletonFactories.containsKey("failed"));
         assertNull(registry.getSingleton("failed"));
         assertSame(completed, registry.getSingleton("other"));
+    }
+
+    @Test
+    public void destroyFailuresDoNotPreventOtherCallbacksOrCacheCleanup() {
+        AtomicInteger calls = new AtomicInteger();
+        registry.addSingleton("completed", new Object());
+        registry.earlySingletonObjects.put("early", new Object());
+        registry.addSingletonFactory("factory", Object::new);
+        registry.registerDisposableBean("firstFailure", () -> {
+            calls.incrementAndGet();
+            throw new IllegalStateException("first");
+        });
+        registry.registerDisposableBean("secondFailure", () -> {
+            calls.incrementAndGet();
+            throw new IllegalStateException("second");
+        });
+        registry.registerDisposableBean("healthy", calls::incrementAndGet);
+
+        BeansException failure = assertThrows(BeansException.class, registry::destroySingletons);
+        assertEquals(3, calls.get());
+        assertEquals(1, failure.getSuppressed().length);
+        assertTrue(registry.singletonObjects.isEmpty());
+        assertTrue(registry.earlySingletonObjects.isEmpty());
+        assertTrue(registry.singletonFactories.isEmpty());
+        registry.destroySingletons();
+        assertEquals(3, calls.get());
     }
 }

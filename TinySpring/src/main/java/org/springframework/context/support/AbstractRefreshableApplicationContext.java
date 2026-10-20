@@ -13,8 +13,8 @@ public abstract class AbstractRefreshableApplicationContext extends AbstractAppl
 
 	protected void refreshBeanFactory() throws BeansException {
 		DefaultListableBeanFactory beanFactory = createBeanFactory();
-		loadBeanDefinitions(beanFactory);
 		this.beanFactory = beanFactory;
+		loadBeanDefinitions(beanFactory);
 	}
 
 	protected DefaultListableBeanFactory createBeanFactory() {

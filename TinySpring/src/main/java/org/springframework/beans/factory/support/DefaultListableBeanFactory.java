@@ -1,9 +1,15 @@
 package org.springframework.beans.factory.support;
 
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.reflect.TypeUtils;
 
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ConfigurableListableBeanFactory;
@@ -92,6 +98,42 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	@Override
 	public String[] getBeanDefinitionsName() {
 		return beanDefinitionMap.keySet().toArray(new String[beanDefinitionMap.size()]);
+	}
+
+	@Override
+	public boolean containsBeanDefinitionOfType(Class<?> type) {
+		Class<?> requiredType = ClassUtils.primitiveToWrapper(type);
+		for (BeanDefinition definition : beanDefinitionMap.values()) {
+			Class<?> beanType = predictBeanType(definition);
+			if (beanType != null && requiredType.isAssignableFrom(ClassUtils.primitiveToWrapper(beanType))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private Class<?> predictBeanType(BeanDefinition definition) {
+		Class<?> beanClass = definition.getBeanClass();
+		if (!FactoryBean.class.isAssignableFrom(beanClass)) {
+			return beanClass;
+		}
+		if (definition.getFactoryBeanObjectType() != null) {
+			return definition.getFactoryBeanObjectType();
+		}
+		Type factoryType = definition.getFactoryMethod() != null
+			? definition.getFactoryMethod().getGenericReturnType() : beanClass;
+		Map<TypeVariable<?>, Type> arguments = TypeUtils.getTypeArguments(factoryType, FactoryBean.class);
+		if (arguments == null) {
+			return null;
+		}
+		Type productType = TypeUtils.unrollVariables(arguments, FactoryBean.class.getTypeParameters()[0]);
+		if (productType instanceof Class<?> productClass) {
+			return productClass;
+		}
+		if (productType instanceof ParameterizedType parameterized && parameterized.getRawType() instanceof Class<?> rawType) {
+			return rawType;
+		}
+		return null;
 	}
 
 	@Override

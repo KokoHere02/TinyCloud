@@ -15,4 +15,7 @@ public interface BeanDefinitionRegistry {
 	BeanDefinition getBeanDefinition(String beanName);
 
 	void registerAlias(String beanName, String alias);
+
+	boolean containsBeanDefinitionOfType(Class<?> type);
+
 }

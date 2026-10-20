@@ -34,6 +34,17 @@ public class BeanDefinition {
 
 	private Method factoryMethod;
 
+	private Class<?> factoryBeanObjectType;
+
+	/** Product type metadata for factories whose generic type cannot be inferred. */
+	public Class<?> getFactoryBeanObjectType() {
+		return factoryBeanObjectType;
+	}
+
+	public void setFactoryBeanObjectType(Class<?> factoryBeanObjectType) {
+		this.factoryBeanObjectType = factoryBeanObjectType;
+	}
+
 	public boolean isSingleton() {
 		return this.singleton;
 	}

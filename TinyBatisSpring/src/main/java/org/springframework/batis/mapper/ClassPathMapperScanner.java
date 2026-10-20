@@ -36,9 +36,13 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 				scannedNames.add(beanName);
 				if (registry.containsBeanDefinition(beanName)) {
 					checkCompatibleMapper(registry, beanName);
+					if (registry.getBeanDefinition(beanName).getFactoryBeanObjectType() == null) {
+						registry.getBeanDefinition(beanName).setFactoryBeanObjectType(clazz);
+					}
 					continue;
 				}
 				BeanDefinition definition = new BeanDefinition(MapperFactoryBean.class);
+				definition.setFactoryBeanObjectType(clazz);
 				definition.getPropertyValues().addPropertyValue(
 					new PropertyValue("mapperInterface", clazz));
 				definition.getPropertyValues().addPropertyValue(

@@ -50,6 +50,11 @@ public class MapperScannerConfigurerValidationTest {
             scanner.postProcessBeanFactory(registry);
             assertEquals(1, registry.getBeanDefinitionsName().length);
             assertNull(registry.getSingleton(UserMapper.class.getName(), false));
+            assertEquals(UserMapper.class,
+                registry.getBeanDefinition(UserMapper.class.getName()).getFactoryBeanObjectType());
+            assertTrue(registry.containsBeanDefinitionOfType(UserMapper.class));
+            assertNull("Type checks must not instantiate MapperFactoryBean",
+                registry.getSingleton(UserMapper.class.getName(), false));
             Object reference = null;
             for (PropertyValue property : registry.getBeanDefinition(UserMapper.class.getName()).getPropertyValues().getPropertyValueList()) {
                 if ("sqlSessionFactory".equals(property.getName())) reference = property.getValue();

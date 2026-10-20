@@ -61,8 +61,9 @@ public class GenericConversionService implements ConversionService, ConvertRegis
 	public <T> T convert(Object source, Class<T> targetType) {
 		Class<?> sourceClass = source.getClass();
 		sourceClass = ClassUtils.primitiveToWrapper(sourceClass);
-		GenericConverter converter = getConverter(sourceClass, targetType);
-		return (T) converter.convert(source, sourceClass, targetType);
+		Class<?> conversionTargetType = ClassUtils.primitiveToWrapper(targetType);
+		GenericConverter converter = getConverter(sourceClass, conversionTargetType);
+		return (T) converter.convert(source, sourceClass, conversionTargetType);
 	}
 
 	@Override

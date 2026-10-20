@@ -9,6 +9,7 @@ import org.springframework.core.convert.converter.ConvertRegistry;
 public class DefaultConversionService extends GenericConversionService{
 
 	public DefaultConversionService() {
+		addConvertFactory(new StringToNumberConverterFactory());
 	}
 
 	public void addConvertFactory(ConvertRegistry convertRegistry) {

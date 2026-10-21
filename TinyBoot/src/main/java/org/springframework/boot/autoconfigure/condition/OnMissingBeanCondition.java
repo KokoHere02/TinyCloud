@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.ConditionPhase;
 import org.springframework.core.annotation.AnnotationUtils;
 
 /**
@@ -13,6 +14,11 @@ import org.springframework.core.annotation.AnnotationUtils;
  * @date 2026/10/20
  */
 public class OnMissingBeanCondition implements Condition {
+
+	@Override
+	public ConditionPhase getPhase() {
+		return ConditionPhase.REGISTER_BEAN;
+	}
 
 	@Override
 	public boolean matches(ConditionContext context, AnnotatedElement element) {

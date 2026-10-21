@@ -10,6 +10,9 @@ public interface BeanDefinitionRegistry {
 
 	void registerBeanDefinition(String name, BeanDefinition beanDefinition);
 
+	/** Remove definition metadata before bean creation (for example, a rejected configuration). */
+	void removeBeanDefinition(String name);
+
 	boolean containsBeanDefinition(String beanName);
 
 	BeanDefinition getBeanDefinition(String beanName);

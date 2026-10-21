@@ -49,6 +49,29 @@ public class ConditionEvaluatorTest {
         assertNotNull(failure.getCause());
     }
 
+    @Test
+    public void phasesEvaluateOnlyTheirOwnConditionsAndDetectionDoesNotCallMatches() {
+        Late.calls = 0;
+        assertFalse(evaluator.shouldSkip(LateConfig.class, ConditionPhase.PARSE_CONFIGURATION));
+        assertTrue(evaluator.hasConditions(LateConfig.class, ConditionPhase.REGISTER_BEAN));
+        assertFalse(evaluator.hasConditions(LateConfig.class, ConditionPhase.PARSE_CONFIGURATION));
+        assertEquals(0, Late.calls);
+        assertTrue(evaluator.shouldSkip(LateConfig.class, ConditionPhase.REGISTER_BEAN));
+        assertEquals(1, Late.calls);
+        assertTrue(evaluator.shouldSkip(LateConfig.class));
+        assertEquals(2, Late.calls);
+    }
+
+    public static class Late implements Condition {
+        private static int calls;
+        @Override public ConditionPhase getPhase() { return ConditionPhase.REGISTER_BEAN; }
+        @Override public boolean matches(ConditionContext context, AnnotatedElement element) {
+            calls++;
+            return false;
+        }
+    }
+    @Conditional(Late.class) public static class LateConfig {}
+
     public static class Always implements Condition {
         @Override public boolean matches(ConditionContext context, AnnotatedElement element) { return true; }
     }

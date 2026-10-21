@@ -5,6 +5,7 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +26,7 @@ import org.springframework.utils.StringValueResolver;
 public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFactory
 	implements BeanDefinitionRegistry, ConfigurableListableBeanFactory {
 
-	private Map<String, BeanDefinition>  beanDefinitionMap = new HashMap<>();
+	private final Map<String, BeanDefinition> beanDefinitionMap = new LinkedHashMap<>();
 
 	@Override
 	public BeanDefinition getBeanDefinition(String name) {
@@ -48,6 +49,17 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	@Override
 	public boolean containsBeanDefinition(String beanName) {
 		return beanDefinitionMap.containsKey(canonicalName(beanName));
+	}
+
+	@Override
+	public void removeBeanDefinition(String name) {
+		String canonical = canonicalName(name);
+		if (getSingleton(canonical, false) != null) {
+			throw new BeansException("Cannot remove definition after bean creation: " + name);
+		}
+		if (beanDefinitionMap.remove(canonical) == null) {
+			throw new BeansException("No bean named " + name + " is defined");
+		}
 	}
 
 	@Override

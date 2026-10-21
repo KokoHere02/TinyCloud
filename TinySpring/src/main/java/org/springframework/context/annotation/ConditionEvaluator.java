@@ -19,17 +19,36 @@ public class ConditionEvaluator {
 	}
 
 	public boolean shouldSkip(AnnotatedElement element) {
-		Set<Class<? extends Condition>> conditionTypes = new LinkedHashSet<>();
-		for (Conditional conditional : AnnotationUtils.findAnnotations(element, Conditional.class)) {
-			java.util.Collections.addAll(conditionTypes, conditional.value());
-		}
-		for (Class<? extends Condition> conditionType : conditionTypes) {
+		return shouldSkip(element, null);
+	}
+
+	/** A null phase preserves the standalone API: evaluate every condition. */
+	public boolean shouldSkip(AnnotatedElement element, ConditionPhase phase) {
+		for (Class<? extends Condition> conditionType : getConditionTypes(element)) {
 			Condition condition = createCondition(conditionType);
-			if (!condition.matches(context, element)) {
+			if ((phase == null || condition.getPhase() == phase) && !condition.matches(context, element)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Detect late conditions without evaluating them against an incomplete registry. */
+	public boolean hasConditions(AnnotatedElement element, ConditionPhase phase) {
+		for (Class<? extends Condition> conditionType : getConditionTypes(element)) {
+			if (createCondition(conditionType).getPhase() == phase) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private Set<Class<? extends Condition>> getConditionTypes(AnnotatedElement element) {
+		Set<Class<? extends Condition>> conditionTypes = new LinkedHashSet<>();
+		for (Conditional conditional : AnnotationUtils.findAnnotations(element, Conditional.class)) {
+			java.util.Collections.addAll(conditionTypes, conditional.value());
+		}
+		return conditionTypes;
 	}
 
 	private Condition createCondition(

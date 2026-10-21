@@ -40,7 +40,16 @@ public class AnnotationConfigApplicationContext extends AbstractRefreshableAppli
 
 	@Override
 	protected void loadBeanDefinitions(DefaultListableBeanFactory beanFactory) throws BeansException {
+		ClassLoader loader = Thread.currentThread().getContextClassLoader();
+		if (loader == null) {
+			loader = getClass().getClassLoader();
+		}
+		ConditionEvaluator evaluator = new ConditionEvaluator(
+			new DefaultConditionContext(getEnvironment(), loader, beanFactory));
 		for (Class<?> type : configurationClasses) {
+			if (evaluator.shouldSkip(type, ConditionPhase.PARSE_CONFIGURATION)) {
+				continue;
+			}
 			String name = AnnotationBeanNameGenerator.generateBeanName(type);
 			if (beanFactory.containsBeanDefinition(name)) {
 				BeanDefinition existing = beanFactory.getBeanDefinition(name);

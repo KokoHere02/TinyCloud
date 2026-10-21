@@ -13,6 +13,7 @@ import org.springframework.context.ApplicationEventMulticaster;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.ConfigurationClassParser;
+import org.springframework.context.annotation.DefaultConditionContext;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.SimpleApplicationEventMulticaster;
@@ -120,12 +121,16 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 			throw new BeansException("BeanFactory does not support registration");
 		}
 
-		ConfigurationClassParser parser = new ConfigurationClassParser();
+		ClassLoader classLoader =
+			Thread.currentThread().getContextClassLoader();
 
-		for (String name : beanFactory.getBeanDefinitionsName()) {
-			Class<?> type = beanFactory.getBeanDefinition(name).getBeanClass();
-			parser.process(name, type, registry);
+		if (classLoader == null) {
+			classLoader = getClass().getClassLoader();
 		}
+		ConfigurationClassParser parser = new ConfigurationClassParser(
+			new DefaultConditionContext(getEnvironment(), classLoader, registry));
+		parser.processConfigurations(beanFactory.getBeanDefinitionsName(), registry);
+		parser.finishConfigurationProcessing(registry, classLoader);
 	}
 
 	protected void invokeBeanFactoryPostProcessors(ConfigurableListableBeanFactory beanFactory) {

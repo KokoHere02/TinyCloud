@@ -2,6 +2,7 @@ package org.springframework.context.annotation;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -19,9 +20,16 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 	public static final String AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME = "org.springframework.context.annotation.internalAutowiredAnnotationProcessor";
 
 	private BeanDefinitionRegistry registry;
+	private Predicate<BeanDefinition> candidateFilter = candidate -> true;
 
 	public ClassPathBeanDefinitionScanner(BeanDefinitionRegistry registry) {
 		this.registry = registry;
+	}
+
+	public ClassPathBeanDefinitionScanner(BeanDefinitionRegistry registry,
+		Predicate<BeanDefinition> candidateFilter) {
+		this.registry = registry;
+		this.candidateFilter = candidateFilter;
 	}
 
 	public ClassPathBeanDefinitionScanner() {
@@ -36,6 +44,9 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 				String beanScope = resolveBeanScope(candidate);
 				if (StringUtils.isNotBlank(beanScope)) {
 					candidate.setScope(beanScope);
+				}
+				if (!candidateFilter.test(candidate)) {
+					continue;
 				}
 				String beanName = AnnotationBeanNameGenerator.generateBeanName(candidate.getBeanClass());
 				scannedNames.add(beanName);

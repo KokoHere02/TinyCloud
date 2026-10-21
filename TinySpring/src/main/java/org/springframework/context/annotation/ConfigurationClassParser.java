@@ -3,14 +3,18 @@ package org.springframework.context.annotation;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.DeferredImportSelector;
+import org.springframework.core.env.StandardEnvironment;
 
 /**
  * @author hch
@@ -19,6 +23,53 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 public class ConfigurationClassParser {
 
 	private final Set<Class<?>> processedClasses = new HashSet<>();
+	private final List<DeferredImport> deferredImports =
+		new ArrayList<>();
+	private final List<DeferredConfiguration> deferredConfigurations = new ArrayList<>();
+	private final Set<Class<?>> queuedConfigurations = new HashSet<>();
+	private final List<DeferredBeanMethod> deferredBeanMethods = new ArrayList<>();
+	private final Set<String> importedNames = new LinkedHashSet<>();
+	private final ConditionContext conditionContext;
+	private int importCursor;
+	private int configurationCursor;
+	private int methodCursor;
+
+	public ConfigurationClassParser() {
+		this(null);
+	}
+
+	public ConfigurationClassParser(ConditionContext conditionContext) {
+		this.conditionContext = conditionContext;
+	}
+
+	private ConditionEvaluator evaluator(BeanDefinitionRegistry registry) {
+		if (conditionContext != null) {
+			return new ConditionEvaluator(conditionContext);
+		}
+		return new ConditionEvaluator(new DefaultConditionContext(
+			new StandardEnvironment(), defaultClassLoader(), registry));
+	}
+
+	private ClassLoader defaultClassLoader() {
+		ClassLoader loader = Thread.currentThread().getContextClassLoader();
+		return loader != null ? loader : ConfigurationClassParser.class.getClassLoader();
+	}
+
+	/** Filter all existing roots before parsing any of their methods or imports. */
+	public void processConfigurations(String[] names, BeanDefinitionRegistry registry) {
+		List<DeferredConfiguration> roots = new ArrayList<>();
+		for (String name : names) {
+			BeanDefinition definition = registry.getBeanDefinition(name);
+			// A factory method's return type is a product, not a configuration root.
+			if (definition.getFactoryMethod() == null
+				&& shouldRegisterConfiguration(name, definition, registry)) {
+				roots.add(new DeferredConfiguration(name, definition));
+			}
+		}
+		for (DeferredConfiguration root : roots) {
+			processAccepted(root.beanName(), root.definition().getBeanClass(), registry);
+		}
+	}
 
 	public void process(Class<?> configurationClass, BeanDefinitionRegistry registry) {
 		process(AnnotationBeanNameGenerator.generateBeanName(configurationClass), configurationClass, registry);
@@ -29,13 +80,50 @@ public class ConfigurationClassParser {
 		Class<?> configurationClass,
 		BeanDefinitionRegistry registry
 	) {
+		BeanDefinition definition = new BeanDefinition(configurationClass);
+		if (registry.containsBeanDefinition(configurationBeanName)) {
+			BeanDefinition existing = registry.getBeanDefinition(configurationBeanName);
+			if (existing.getFactoryMethod() == null && existing.getBeanClass().equals(configurationClass)) {
+				definition = existing;
+			}
+		}
+		if (shouldRegisterConfiguration(configurationBeanName, definition, registry)) {
+			processAccepted(configurationBeanName, configurationClass, registry);
+		}
+	}
+
+	private boolean shouldRegisterConfiguration(String name, BeanDefinition definition,
+		BeanDefinitionRegistry registry) {
+		Class<?> type = definition.getBeanClass();
+		if (processedClasses.contains(type)) {
+			return true;
+		}
+		ConditionEvaluator evaluator = evaluator(registry);
+		boolean skip = evaluator.shouldSkip(type, ConditionPhase.PARSE_CONFIGURATION);
+		boolean defer = !skip && evaluator.hasConditions(type, ConditionPhase.REGISTER_BEAN);
+		if (skip || defer) {
+			// Roots/XML scans may already have registered this exact definition.
+			if (registry.containsBeanDefinition(name) && registry.getBeanDefinition(name) == definition) {
+				registry.removeBeanDefinition(name);
+			}
+			if (defer && queuedConfigurations.add(type)) {
+				deferredConfigurations.add(new DeferredConfiguration(name, definition));
+			}
+			return false;
+		}
+		return true;
+	}
+
+	private void processAccepted(String configurationBeanName, Class<?> configurationClass,
+		BeanDefinitionRegistry registry) {
 		if (!processedClasses.add(configurationClass)) {
 			return;
 		}
 		ComponentScan componentScan = configurationClass.getAnnotation(ComponentScan.class);
 		if (componentScan != null) {
 			ClassPathBeanDefinitionScanner scanner =
-				new ClassPathBeanDefinitionScanner(registry);
+				new ClassPathBeanDefinitionScanner(registry, candidate -> shouldRegisterConfiguration(
+					AnnotationBeanNameGenerator.generateBeanName(candidate.getBeanClass()), candidate, registry));
 			String[] paths = componentScan.value();
 			if (paths.length == 0) {
 				paths = new String[]{configurationClass.getPackageName()};
@@ -50,56 +138,91 @@ public class ConfigurationClassParser {
 			Bean bean = method.getAnnotation(Bean.class);
 
 			if (bean != null) {
-				if (method.getReturnType() == void.class
-					|| java.lang.reflect.Modifier.isAbstract(method.getModifiers())) {
-					throw new BeansException("Invalid @Bean method: " + method);
+				ConditionEvaluator evaluator = evaluator(registry);
+				if (evaluator.shouldSkip(method, ConditionPhase.PARSE_CONFIGURATION)) {
+					continue;
 				}
-				BeanDefinition beanDefinition = new BeanDefinition(method.getReturnType());
-				String[] names = bean.value();
-				if (names.length == 0) {
-					names = new String[]{method.getName()};
-				}
-				Set<String> uniqueNames = new LinkedHashSet<>();
-				for (String name : names) {
-					if (name == null || name.isBlank() || name.startsWith("&")) {
-						throw new BeansException("Invalid @Bean name on method: " + method);
-					}
-					if (registry.containsBeanDefinition(name) || name.equals(configurationBeanName)) {
-						throw new BeansException("@Bean name already in use: " + name + " on " + method);
-					}
-					uniqueNames.add(name);
-				}
-				String beanName = names[0];
-				beanDefinition.setFactoryBeanName(configurationBeanName);
-				beanDefinition.setFactoryMethod(method);
-				registry.registerBeanDefinition(beanName, beanDefinition);
-				for (String alias : uniqueNames) {
-					if (!alias.equals(beanName)) {
-						registry.registerAlias(beanName, alias);
-					}
+				if (evaluator.hasConditions(method, ConditionPhase.REGISTER_BEAN)) {
+					deferredBeanMethods.add(new DeferredBeanMethod(configurationBeanName, method));
+				} else {
+					registerBeanMethod(configurationBeanName, method, registry);
 				}
 			}
 		}
 		for (Class<?> importedClass : getImports(configurationClass)) {
+			if (DeferredImportSelector.class.isAssignableFrom(importedClass)) {
+				deferredImports.add(new DeferredImport(
+					configurationClass,
+					importedClass.asSubclass(DeferredImportSelector.class)
+				));
+				continue;
+			}
 			if (ImportBeanDefinitionRegistrar.class.isAssignableFrom(importedClass)) {
 				ImportBeanDefinitionRegistrar registrar = createRegistrar(importedClass);
 				registrar.registerBeanDefinitions(configurationClass, registry);
 				continue;
 			}
-			if (processedClasses.contains(importedClass)) {
-				continue;
+
+			registerAndProcessConfiguration(registry, importedClass);
+		}
+	}
+
+	private void registerBeanMethod(String configurationBeanName, Method method,
+		BeanDefinitionRegistry registry) {
+		if (method.getReturnType() == void.class
+			|| java.lang.reflect.Modifier.isAbstract(method.getModifiers())) {
+			throw new BeansException("Invalid @Bean method: " + method);
+		}
+		BeanDefinition beanDefinition = new BeanDefinition(method.getReturnType());
+		String[] names = method.getAnnotation(Bean.class).value();
+		if (names.length == 0) {
+			names = new String[]{method.getName()};
+		}
+		Set<String> uniqueNames = new LinkedHashSet<>();
+		for (String name : names) {
+			if (name == null || name.isBlank() || name.startsWith("&")) {
+				throw new BeansException("Invalid @Bean name on method: " + method);
 			}
-			String beanName = AnnotationBeanNameGenerator.generateBeanName(importedClass);
-			if (registry.containsBeanDefinition(beanName)) {
-				BeanDefinition existing = registry.getBeanDefinition(beanName);
-				if (existing.getFactoryMethod() != null || !existing.getBeanClass().equals(importedClass)) {
-					throw new BeansException("Conflicting imported bean name: " + beanName);
-				}
-			} else {
-				registry.registerBeanDefinition(
-					beanName, new BeanDefinition(importedClass));
+			if (registry.containsBeanDefinition(name) || name.equals(configurationBeanName)) {
+				throw new BeansException("@Bean name already in use: " + name + " on " + method);
 			}
-			process(beanName, importedClass, registry);
+			uniqueNames.add(name);
+		}
+		String beanName = names[0];
+		beanDefinition.setFactoryBeanName(configurationBeanName);
+		beanDefinition.setFactoryMethod(method);
+		registry.registerBeanDefinition(beanName, beanDefinition);
+		for (String alias : uniqueNames) {
+			if (!alias.equals(beanName)) {
+				registry.registerAlias(beanName, alias);
+			}
+		}
+	}
+
+	private void registerAndProcessConfiguration(
+		BeanDefinitionRegistry registry,
+		Class<?> importedClass) {
+		if (processedClasses.contains(importedClass)) {
+			return;
+		}
+		String beanName = AnnotationBeanNameGenerator.generateBeanName(importedClass);
+		BeanDefinition definition = new BeanDefinition(importedClass);
+		if (!shouldRegisterConfiguration(beanName, definition, registry)) {
+			return;
+		}
+		registerConfiguration(beanName, definition, registry);
+		processAccepted(beanName, importedClass, registry);
+	}
+
+	private void registerConfiguration(String beanName, BeanDefinition definition,
+		BeanDefinitionRegistry registry) {
+		if (registry.containsBeanDefinition(beanName)) {
+			BeanDefinition existing = registry.getBeanDefinition(beanName);
+			if (existing.getFactoryMethod() != null || !existing.getBeanClass().equals(definition.getBeanClass())) {
+				throw new BeansException("Conflicting imported bean name: " + beanName);
+			}
+		} else {
+			registry.registerBeanDefinition(beanName, definition);
 		}
 	}
 
@@ -172,6 +295,66 @@ public class ConfigurationClassParser {
 
 			collectImports(annotationType, imports, visited);
 		}
+	}
+
+	public void processDeferredImports(
+		BeanDefinitionRegistry registry,
+		ClassLoader classLoader
+	) {
+		if (classLoader == null) {
+			classLoader = defaultClassLoader();
+		}
+		try {
+			while (importCursor < deferredImports.size()) {
+				DeferredImport pending = deferredImports.get(importCursor++);
+				DeferredImportSelector selector = pending.selectorType().
+					getDeclaredConstructor().newInstance();
+				String[] names = selector.selectImports(pending.importingClass, classLoader);
+				for (String name : names) {
+					if (!importedNames.add(name)) {
+						continue;
+					}
+					Class<?> type = Class.forName(name, false, classLoader);
+					registerAndProcessConfiguration(registry, type);
+				}
+
+			}
+		} catch (ReflectiveOperationException e) {
+			throw new BeansException(
+				"Failed to process deferred imports", e);
+		}
+
+	}
+
+	/** Complete discovery before evaluating registry-dependent conditions; never instantiate beans here. */
+	public void finishConfigurationProcessing(BeanDefinitionRegistry registry, ClassLoader classLoader) {
+		processDeferredImports(registry, classLoader);
+		while (configurationCursor < deferredConfigurations.size()
+			|| methodCursor < deferredBeanMethods.size()) {
+			if (configurationCursor < deferredConfigurations.size()) {
+				DeferredConfiguration pending = deferredConfigurations.get(configurationCursor++);
+				Class<?> type = pending.definition().getBeanClass();
+				if (!evaluator(registry).shouldSkip(type, ConditionPhase.REGISTER_BEAN)) {
+					registerConfiguration(pending.beanName(), pending.definition(), registry);
+					processAccepted(pending.beanName(), type, registry);
+					// Accepted configurations can introduce additional selectors and candidates.
+					processDeferredImports(registry, classLoader);
+				}
+			} else {
+				DeferredBeanMethod pending = deferredBeanMethods.get(methodCursor++);
+				if (!evaluator(registry).shouldSkip(pending.method(), ConditionPhase.REGISTER_BEAN)) {
+					registerBeanMethod(pending.ownerName(), pending.method(), registry);
+				}
+			}
+		}
+	}
+
+	private record DeferredConfiguration(String beanName, BeanDefinition definition) {}
+	private record DeferredBeanMethod(String ownerName, Method method) {}
+
+	private record DeferredImport(
+		Class<?> importingClass,
+		Class<? extends DeferredImportSelector> selectorType) {
 	}
 
 }

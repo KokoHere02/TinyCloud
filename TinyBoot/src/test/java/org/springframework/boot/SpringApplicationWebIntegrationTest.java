@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -84,6 +87,7 @@ public class SpringApplicationWebIntegrationTest {
         }
     }
 
+    @EnableAutoConfiguration
     public static class WebConfig {
         @Bean public RequestMappingHandlerMapping handlerMapping() { return new RequestMappingHandlerMapping(); }
         @Bean public RequestMappingHandlerAdapter handlerAdapter() { return new RequestMappingHandlerAdapter(); }
@@ -128,6 +132,8 @@ public class SpringApplicationWebIntegrationTest {
         @Bean public TrackedResource trackedResource() { return new TrackedResource(); }
     }
 
+    // Supply server/servlet explicitly while intentionally omitting MVC defaults.
+    @Import({DispatcherServletAutoConfiguration.class, ServletWebServerFactoryAutoConfiguration.class})
     public static class MissingMvcConfig {
         @Bean public TrackedResource trackedResource() { return new TrackedResource(); }
     }

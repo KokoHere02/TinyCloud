@@ -1,6 +1,7 @@
 package org.springframework.boot;
 
 import org.springframework.boot.system.EnvironmentLoader;
+import org.springframework.boot.web.server.ServletWebServerFactory;
 import org.springframework.boot.web.server.WebServer;
 import org.springframework.boot.web.server.tomcat.TomcatServletWebServerFactory;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
@@ -33,8 +34,11 @@ public class SpringApplication {
 			context.register(primarySource);
 			context.refresh();
 			if (context instanceof ServletWebServerApplicationContext webContext) {
-				DispatcherServlet servlet = new DispatcherServlet(context);
-				TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(environment);
+				DispatcherServlet servlet =
+					context.getBean(DispatcherServlet.class);
+
+				ServletWebServerFactory factory =
+					context.getBean(ServletWebServerFactory.class);
 				WebServer webServer = factory.getWebServer(servlet);
 				webContext.setWebServer(webServer);
 				webServer.start();

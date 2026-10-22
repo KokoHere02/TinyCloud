@@ -18,6 +18,7 @@ import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.SimpleApplicationEventMulticaster;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -87,6 +88,10 @@ public abstract class AbstractApplicationContext extends DefaultResourceLoader i
 		refreshBeanFactory();
 		ConfigurableListableBeanFactory beanFactory = getBeanFactory();
 
+		if (beanFactory.getConversionService() == null) {
+			beanFactory.setConversionService(
+				new DefaultConversionService());
+		}
 		beanFactory.addBeanPostProcessor(new ApplicationContextAwareProcessor(this));
 
 		processConfigurationImports(beanFactory);

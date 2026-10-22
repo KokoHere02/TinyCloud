@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.support.AbstractRefreshableApplicationContext;
@@ -40,6 +41,14 @@ public class AnnotationConfigApplicationContext extends AbstractRefreshableAppli
 
 	@Override
 	protected void loadBeanDefinitions(DefaultListableBeanFactory beanFactory) throws BeansException {
+		String processorName = ClassPathBeanDefinitionScanner
+			.AUTOWIRED_ANNOTATION_PROCESSOR_BEAN_NAME;
+		if (!beanFactory.containsBeanDefinition(processorName)) {
+			beanFactory.registerBeanDefinition(
+				processorName,
+				new BeanDefinition(AutowiredAnnotationBeanPostProcessor.class));
+		}
+
 		ClassLoader loader = Thread.currentThread().getContextClassLoader();
 		if (loader == null) {
 			loader = getClass().getClassLoader();

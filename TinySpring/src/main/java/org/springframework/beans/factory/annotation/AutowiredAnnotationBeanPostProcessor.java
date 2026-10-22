@@ -45,9 +45,13 @@ public class AutowiredAnnotationBeanPostProcessor implements InstantiationAwareB
 					}
 				}
 				try {
-					BeanUtils.setProperty(bean, field.getName(), value);
-				} catch (Exception e) {
-					throw new BeansException("BeanUtils copy Exception", e);
+					field.setAccessible(true);
+					field.set(bean, value);
+				} catch (IllegalAccessException | IllegalArgumentException e) {
+					throw new BeansException(
+						"Failed to inject @Value field: "
+							+ beanName + "." + field.getName(),
+						e);
 				}
 			}
 		}

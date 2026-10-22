@@ -14,6 +14,7 @@ import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.DeferredImportSelector;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.env.StandardEnvironment;
 
 /**
@@ -23,6 +24,7 @@ import org.springframework.core.env.StandardEnvironment;
 public class ConfigurationClassParser {
 
 	private final Set<Class<?>> processedClasses = new HashSet<>();
+	private final Set<String> scannedPackages = new LinkedHashSet<>();
 	private final List<DeferredImport> deferredImports =
 		new ArrayList<>();
 	private final List<DeferredConfiguration> deferredConfigurations = new ArrayList<>();
@@ -119,21 +121,8 @@ public class ConfigurationClassParser {
 		if (!processedClasses.add(configurationClass)) {
 			return;
 		}
-		ComponentScan componentScan = configurationClass.getAnnotation(ComponentScan.class);
-		if (componentScan != null) {
-			ClassPathBeanDefinitionScanner scanner =
-				new ClassPathBeanDefinitionScanner(registry, candidate -> shouldRegisterConfiguration(
-					AnnotationBeanNameGenerator.generateBeanName(candidate.getBeanClass()), candidate, registry));
-			String[] paths = componentScan.value();
-			if (paths.length == 0) {
-				paths = new String[]{configurationClass.getPackageName()};
-			}
-			Set<String> scannedNames = scanner.doScan(paths);
-			for (String name : scannedNames) {
-				Class<?> type = registry.getBeanDefinition(name).getBeanClass();
-				process(name, type, registry);
-			}
-		}
+		processComponentScans(configurationClass, registry);
+
 		for (Method method : getCandidateMethods(configurationClass)) {
 			Bean bean = method.getAnnotation(Bean.class);
 
@@ -164,6 +153,39 @@ public class ConfigurationClassParser {
 			}
 
 			registerAndProcessConfiguration(registry, importedClass);
+		}
+	}
+
+	private void processComponentScans(Class<?> configurationClass, BeanDefinitionRegistry registry) {
+		ComponentScan[] declared = configurationClass.getDeclaredAnnotationsByType(ComponentScan.class);
+		// A local scan (including a repeatable container) replaces composed default scans.
+		List<ComponentScan> scans = declared.length > 0
+			? java.util.Arrays.asList(declared)
+			: AnnotationUtils.findAnnotations(configurationClass, ComponentScan.class);
+		Set<String> packages = new LinkedHashSet<>();
+		for (ComponentScan scan : scans) {
+			boolean hasPackage = false;
+			for (String basePackage : scan.value()) {
+				if (!basePackage.isBlank()) {
+					packages.add(basePackage.trim());
+					hasPackage = true;
+				}
+			}
+			if (!hasPackage) {
+				packages.add(configurationClass.getPackageName());
+			}
+		}
+		packages.removeAll(scannedPackages);
+		if (packages.isEmpty()) {
+			return;
+		}
+		// Mark before parsing scanned configurations, which may scan the same package again.
+		scannedPackages.addAll(packages);
+		ClassPathBeanDefinitionScanner scanner = new ClassPathBeanDefinitionScanner(registry,
+			candidate -> shouldRegisterConfiguration(
+				AnnotationBeanNameGenerator.generateBeanName(candidate.getBeanClass()), candidate, registry));
+		for (String name : scanner.doScan(packages.toArray(String[]::new))) {
+			process(name, registry.getBeanDefinition(name).getBeanClass(), registry);
 		}
 	}
 

@@ -37,8 +37,11 @@ public class ClassPathBeanDefinitionScanner extends ClassPathScanningCandidateCo
 
 	public Set<String> doScan(String... basePackages) {
 		Set<String> scannedNames = new LinkedHashSet<>();
+		Set<String> packages = new LinkedHashSet<>();
 		for (String basePackage : basePackages) {
-			basePackage = basePackage.trim();
+			packages.add(basePackage.trim());
+		}
+		for (String basePackage : packages) {
 			Set<BeanDefinition> candidates = findCandidateComponents(basePackage);
 			for (BeanDefinition candidate : candidates) {
 				String beanScope = resolveBeanScope(candidate);

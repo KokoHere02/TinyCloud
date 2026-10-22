@@ -15,6 +15,7 @@ import java.util.jar.JarFile;
 
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -147,14 +148,6 @@ public class ClassPathScanningCandidateComponentProvider {
 		Class<?> type,
 		Class<? extends Annotation> target
 	) {
-		if (type.isAnnotationPresent(target)) {
-			return true;
-		}
-		for (Annotation annotation : type.getDeclaredAnnotations()) {
-			if (annotation.annotationType().isAnnotationPresent(target)) {
-				return true;
-			}
-		}
-		return false;
+		return !AnnotationUtils.findAnnotations(type, target).isEmpty();
 	}
 }

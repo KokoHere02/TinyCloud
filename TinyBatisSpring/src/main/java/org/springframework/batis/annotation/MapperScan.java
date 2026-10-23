@@ -24,4 +24,6 @@ public @interface MapperScan {
 
 	String sqlSessionFactoryRef() default "sqlSessionFactory";
 
+	String sqlSessionTemplateRef() default "";
+
 }

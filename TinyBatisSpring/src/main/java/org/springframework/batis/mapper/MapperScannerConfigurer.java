@@ -15,6 +15,8 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 
 	private String sqlSessionFactoryBeanName = "sqlSessionFactory";
 
+	private String sqlSessionTemplateBeanName;
+
 	public String[] getBasePackages() {
 		return basePackages;
 	}
@@ -25,6 +27,14 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 
 	public String getSqlSessionFactoryBeanName() {
 		return sqlSessionFactoryBeanName;
+	}
+
+	public String getSqlSessionTemplateBeanName() {
+		return sqlSessionTemplateBeanName;
+	}
+
+	public void setSqlSessionTemplateBeanName(String sqlSessionTemplateBeanName) {
+		this.sqlSessionTemplateBeanName = sqlSessionTemplateBeanName;
 	}
 
 	public void setSqlSessionFactoryBeanName(String sqlSessionFactoryBeanName) {
@@ -54,7 +64,7 @@ public class MapperScannerConfigurer implements BeanFactoryPostProcessor {
 		}
 
 
-		new ClassPathMapperScanner(registry, sqlSessionFactoryBeanName).doScan(basePackages);
+		new ClassPathMapperScanner(registry, sqlSessionFactoryBeanName, sqlSessionTemplateBeanName).doScan(basePackages);
 	}
 
 }

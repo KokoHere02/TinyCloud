@@ -40,7 +40,12 @@ public class MapperScannerRegistrar implements ImportBeanDefinitionRegistrar {
 			definition.getPropertyValues().addPropertyValue(
 				new PropertyValue(
 					"sqlSessionFactoryBeanName",
-					scan.sqlSessionFactoryRef()));
+					sessionFactoryRef));
+
+			definition.getPropertyValues().addPropertyValue(
+				new PropertyValue(
+					"sqlSessionTemplateBeanName",
+					scan.sqlSessionTemplateRef()));
 
 			String beanName = importingClass.getName()
 				+ ".mapperScannerConfigurer#" + index;

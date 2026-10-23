@@ -1,6 +1,7 @@
 package org.springframework.batis.mapper;
 
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import org.batis.annotations.Mapper;
@@ -20,9 +21,19 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 
 	private final String sqlSessionFactoryBeanName;
 
-	public ClassPathMapperScanner(BeanDefinitionRegistry registry, String sqlSessionFactoryBeanName) {
+	private final String sqlSessionTemplateBeanName;
+
+	/** Preserve factory-only scanning for existing callers. */
+	public ClassPathMapperScanner(
+		BeanDefinitionRegistry registry, String sqlSessionFactoryBeanName) {
+		this(registry, sqlSessionFactoryBeanName, null);
+	}
+
+	public ClassPathMapperScanner(
+		BeanDefinitionRegistry registry, String sqlSessionFactoryBeanName, String sqlSessionTemplateBeanName) {
 		super(registry);
 		this.sqlSessionFactoryBeanName = sqlSessionFactoryBeanName;
+		this.sqlSessionTemplateBeanName = sqlSessionTemplateBeanName;
 	}
 
 	@Override
@@ -51,6 +62,16 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 						new BeanReference(sqlSessionFactoryBeanName)
 					)
 				);
+				if (sqlSessionTemplateBeanName != null
+					&& !sqlSessionTemplateBeanName.isBlank()) {
+					definition.getPropertyValues().addPropertyValue(
+						new PropertyValue(
+							"sqlSessionTemplate",
+							new BeanReference(sqlSessionTemplateBeanName)
+						)
+					);
+				}
+
 				registry.registerBeanDefinition(
 					clazz.getName(),
 					definition
@@ -64,20 +85,52 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
 		BeanDefinition existing = registry.getBeanDefinition(beanName);
 
 		if (existing.getBeanClass() == MapperFactoryBean.class) {
-			for (PropertyValue property :
-				existing.getPropertyValues().getPropertyValueList()) {
+			String existingFactoryName =
+				getReferenceName(existing, "sqlSessionFactory");
 
-				if ("sqlSessionFactory".equals(property.getName())
-					&& property.getValue() instanceof BeanReference reference
-					&& sqlSessionFactoryBeanName.equals(reference.getBeanName())) {
-					return;
-				}
+			String existingTemplateName =
+				getReferenceName(existing, "sqlSessionTemplate");
+			boolean sameFactory =
+				sqlSessionFactoryBeanName.equals(existingFactoryName);
+			boolean sameTemplate = Objects.equals(
+				normalizeTemplateName(existingTemplateName),
+				normalizeTemplateName(sqlSessionTemplateBeanName)
+			);
+			// 两项都匹配，才允许重复扫描。
+			if (sameFactory && sameTemplate) {
+				return;
 			}
 		}
 		throw new BeansException(
 			"Cannot register Mapper " + beanName
 				+ " with SqlSessionFactory " + sqlSessionFactoryBeanName
 				+ ": a conflicting bean definition already exists");
+	}
+	private String getReferenceName(
+		BeanDefinition definition,
+		String propertyName) {
+
+		for (PropertyValue property :
+			definition.getPropertyValues().getPropertyValueList()) {
+
+			if (!propertyName.equals(property.getName())) {
+				continue;
+			}
+
+			if (property.getValue() instanceof BeanReference reference) {
+				return reference.getBeanName();
+			}
+
+			throw new BeansException(
+				"Property '" + propertyName
+					+ "' must be a BeanReference for repeated Mapper scanning"
+			);
+		}
+		return null;
+	}
+
+	private String normalizeTemplateName(String name) {
+		return name == null || name.isBlank() ? null : name;
 	}
 
 	@Override

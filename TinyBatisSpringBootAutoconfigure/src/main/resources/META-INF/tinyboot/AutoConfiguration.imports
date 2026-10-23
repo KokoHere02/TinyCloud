@@ -1,0 +1,2 @@
+  org.springframework.boot.autoconfigure.batis.DataSourceTransactionManagerAutoConfiguration
+  org.springframework.boot.autoconfigure.batis.TinyBatisAutoConfiguration

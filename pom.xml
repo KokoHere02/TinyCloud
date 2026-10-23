@@ -15,6 +15,7 @@
         <module>TinyExample</module>
         <module>TinyBatisSpring</module>
         <module>TinyBoot</module>
+        <module>TinyBatisSpringBootAutoconfigure</module>
     </modules>
 
     <properties>

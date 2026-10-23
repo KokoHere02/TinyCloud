@@ -1,6 +1,7 @@
 package org.springframework.core.env;
 
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,10 +17,16 @@ public class EnvironmentPlaceholderResolver implements StringValueResolver {
 	private static final Pattern PLACEHOLDER =
 		Pattern.compile("\\$\\{([^{}]*)\\}");
 
-	private final Environment environment;
+	private final Function<String, String> propertyLookup;
 
 	public EnvironmentPlaceholderResolver(Environment environment) {
-		this.environment = Objects.requireNonNull(environment);
+		this(Objects.requireNonNull(environment)::getProperty);
+	}
+
+	public EnvironmentPlaceholderResolver(
+		Function<String, String> propertyLookup) {
+
+		this.propertyLookup = Objects.requireNonNull(propertyLookup);
 	}
 
 	@Override
@@ -44,7 +51,7 @@ public class EnvironmentPlaceholderResolver implements StringValueResolver {
 				throw new BeansException("Placeholder key must not be blank");
 			}
 
-			String value = environment.getProperty(key);
+			String value = propertyLookup.apply(key);
 			if (value == null) {
 				value = defaultValue;
 			}

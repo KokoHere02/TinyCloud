@@ -82,13 +82,12 @@ public class DefaultListableBeanFactory extends AbstractAutowireCapableBeanFacto
 	}
 
 	private boolean isTypeMatch(String beanName, Class<?> requireType) {
-		Class<?> beanClass = getBeanDefinition(beanName).getBeanClass();
-		if (!FactoryBean.class.isAssignableFrom(beanClass)) {
-			return requireType.isAssignableFrom(beanClass);
-		}
-		FactoryBean<?> factoryBean = getBean("&" + beanName, FactoryBean.class);
-		Class<?> objectType = factoryBean.getObjectType();
-		return objectType != null && requireType.isAssignableFrom(objectType);
+		Class<?> beanType =
+			predictBeanType(getBeanDefinition(beanName));
+
+		return beanType != null
+			&& ClassUtils.primitiveToWrapper(requireType)
+			.isAssignableFrom(ClassUtils.primitiveToWrapper(beanType));
 	}
 
 	@Override

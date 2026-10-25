@@ -331,7 +331,10 @@ public class ConfigurationClassParser {
 				DeferredImport pending = deferredImports.get(importCursor++);
 				DeferredImportSelector selector = pending.selectorType().
 					getDeclaredConstructor().newInstance();
-				String[] names = selector.selectImports(pending.importingClass, classLoader);
+				var environment = conditionContext != null
+					? conditionContext.getEnvironment()
+					: new StandardEnvironment();
+				String[] names = selector.selectImports(pending.importingClass, classLoader, environment);
 				for (String name : names) {
 					if (!importedNames.add(name)) {
 						continue;

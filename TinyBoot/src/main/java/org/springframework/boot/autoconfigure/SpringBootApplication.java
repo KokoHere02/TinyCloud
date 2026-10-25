@@ -16,4 +16,8 @@ import org.springframework.context.annotation.Configuration;
 @ComponentScan
 @EnableAutoConfiguration
 public @interface SpringBootApplication {
+
+	Class<?>[] exclude() default {};
+
+	String[] excludeName() default {};
 }

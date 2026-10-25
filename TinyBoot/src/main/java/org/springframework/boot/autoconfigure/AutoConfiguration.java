@@ -11,4 +11,12 @@ import org.springframework.context.annotation.Configuration;
 @Retention(RetentionPolicy.RUNTIME)
 @Configuration
 public @interface AutoConfiguration {
+
+	Class<?>[] before() default {};
+
+	Class<?>[] after() default {};
+
+	String[] beforeName() default {};
+
+	String[] afterName() default {};
 }

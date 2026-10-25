@@ -11,4 +11,9 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @Import(AutoConfigurationImportSelector.class)
 public @interface EnableAutoConfiguration {
+
+
+	Class<?>[] exclude() default {};
+
+	String[] excludeName() default {};
 }

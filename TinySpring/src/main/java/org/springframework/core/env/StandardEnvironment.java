@@ -12,7 +12,7 @@ import org.springframework.utils.StringValueResolver;
  * @author hch
  * @date 2026/10/20
  */
-public class StandardEnvironment implements Environment {
+public class StandardEnvironment implements ConfigurableEnvironment {
 
 	private final MutablePropertySources propertySources =
 		new MutablePropertySources();
@@ -96,6 +96,16 @@ public class StandardEnvironment implements Environment {
 
 	public MutablePropertySources getPropertySources() {
 		return propertySources;
+	}
+
+	@Override
+	public ConversionService getConversionService() {
+		return conversionService;
+	}
+
+	@Override
+	public String resolvePlaceholders(String value) {
+		return environmentPlaceholderResolver.resolveStringValue(value);
 	}
 
 }

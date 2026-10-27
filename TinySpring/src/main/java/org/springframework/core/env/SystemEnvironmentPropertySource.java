@@ -7,10 +7,15 @@ import java.util.Map;
  * @author hch
  * @date 2026/10/20
  */
-public class SystemEnvironmentPropertySource extends PropertySource<Map<String, String>>{
+public class SystemEnvironmentPropertySource extends EnumerablePropertySource<Map<String, String>>{
 
 	public SystemEnvironmentPropertySource(String name, Map<String, String> source) {
 		super(name, source);
+	}
+
+	@Override
+	public String[] getPropertyNames() {
+		return source.keySet().toArray(String[]::new);
 	}
 
 	@Override

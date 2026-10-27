@@ -6,10 +6,15 @@ import java.util.Map;
  * @author hch
  * @date 2026/10/20
  */
-public class MapPropertySource extends PropertySource<Map<String, Object>>{
+public class MapPropertySource extends EnumerablePropertySource<Map<String, Object>>{
 
 	public MapPropertySource(String name, Map<String, Object> source) {
 		super(name, source);
+	}
+
+	@Override
+	public String[] getPropertyNames() {
+		return source.keySet().toArray(String[]::new);
 	}
 
 	@Override

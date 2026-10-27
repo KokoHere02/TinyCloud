@@ -10,6 +10,8 @@ public class DefaultConversionService extends GenericConversionService{
 
 	public DefaultConversionService() {
 		addConvertFactory(new StringToNumberConverterFactory());
+		addConverter(new StringToBooleanConverter());
+		addConvertFactory(new StringToEnumConverterFactory());
 	}
 
 	public void addConvertFactory(ConvertRegistry convertRegistry) {

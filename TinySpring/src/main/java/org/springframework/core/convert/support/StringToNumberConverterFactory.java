@@ -36,6 +36,10 @@ public class StringToNumberConverterFactory implements ConverterFactory<String, 
 				return (T) Byte.valueOf(source);
 			} else if (targetType.equals(Long.class)) {
 				return (T) Long.valueOf(source);
+			} else if (targetType.equals(Short.class)) {
+				return (T) Short.valueOf(source);
+			} else if (targetType.equals(Float.class)) {
+				return (T) Float.valueOf(source);
 			} else {
 				throw new IllegalArgumentException(
 					"Cannot convert String [" + source + "] to target class [" + targetType.getName() + "]");

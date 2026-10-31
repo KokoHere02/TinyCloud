@@ -4,6 +4,9 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -23,6 +26,8 @@ import org.springframework.web.util.AllowedMethods;
  * @date 2026/10/3
  */
 public class DefaultHandlerExceptionResolver implements HandlerExceptionResolver {
+
+	private static final Log logger = LogFactory.getLog(DefaultHandlerExceptionResolver.class);
 
 	private final HttpMessageConverter messageConverter = new MappingJackson2HttpMessageConverter();
 
@@ -59,6 +64,7 @@ public class DefaultHandlerExceptionResolver implements HandlerExceptionResolver
 			} else if (exception instanceof UnsupportedMediaTypeException unsupportedMediaTypeException) {
 				errorResponse = new ErrorResponse(415, unsupportedMediaTypeException.getMessage(), requestURI);
 			} else {
+				logger.error("Request failed: " + requestURI, exception);
 				errorResponse = new ErrorResponse(500, "Server Error", requestURI);
 			}
 			response.setStatus(errorResponse.status());

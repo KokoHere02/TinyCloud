@@ -7,6 +7,7 @@
         <groupId>org.springframework</groupId>
         <artifactId>TinyCloud</artifactId>
         <version>1.0</version>
+        <relativePath>../../../TinyCloud</relativePath>
     </parent>
 
     <groupId>org.springframework.boot</groupId>

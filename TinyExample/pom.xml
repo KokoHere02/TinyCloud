@@ -38,7 +38,7 @@
 
         <dependency>
             <groupId>org.springframework</groupId>
-            <artifactId>TinyBatisSpringBootAutoconfigure</artifactId>
+            <artifactId>TinyBatisSpringBootStarter</artifactId>
             <version>1.0</version>
         </dependency>
 
@@ -48,6 +48,11 @@
             <version>11.0.11</version>
         </dependency>
 
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>TinyBootWebStarter</artifactId>
+            <version>1.0</version>
+        </dependency>
     </dependencies>
 
     <build>

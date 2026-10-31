@@ -1,4 +1,4 @@
-package org.springframework.properties;
+package org.springframework.boot.autoconfigure.batis;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

@@ -14,8 +14,10 @@
         <module>TinyMVC</module>
         <module>TinyExample</module>
         <module>TinyBatisSpring</module>
-        <module>TinyBoot</module>
-        <module>TinyBatisSpringBootAutoconfigure</module>
+        <module>TinyBootWebStarter/TinyBoot</module>
+        <module>TinyBatisSpringBootStarter</module>
+        <module>TinyBatisSpringBootStarter/TinyBatisSpringBootAutoconfigure</module>
+        <module>TinyBootWebStarter</module>
     </modules>
 
     <properties>

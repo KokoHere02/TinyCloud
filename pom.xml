@@ -18,6 +18,7 @@
         <module>TinyBatisSpringBootStarter</module>
         <module>TinyBatisSpringBootStarter/TinyBatisSpringBootAutoconfigure</module>
         <module>TinyBootWebStarter</module>
+        <module>TinyMq</module>
     </modules>
 
     <properties>

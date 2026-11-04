@@ -1,0 +1,15 @@
+package org.tiny.mq.common;
+
+/**
+ * @author hch
+ * @date 2026/11/4
+ */
+public final class ResponseCode {
+
+	public static final int SUCCESS = 0;
+
+	public static final int INVALID_REQUEST = 21;
+	public static final int INTERNAL_ERROR = 22;
+	public static final int TOPIC_NOT_FOUND = 23;
+
+}

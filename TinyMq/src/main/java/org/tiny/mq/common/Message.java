@@ -10,6 +10,9 @@ public class Message {
 
 	private byte[] body;
 
+	public Message() {
+	}
+
 	public Message(String topic, byte[] body) {
 		this.topic = topic;
 		this.body = body;

@@ -3,10 +3,10 @@ package org.tiny.mq.broker;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.tiny.mq.common.Message;
+import org.tiny.mq.common.TopicNotFoundException;
 
 /**
  * @author hch
@@ -27,11 +27,11 @@ public class DefaultMessageStore implements MessageStore{
 		String topic = message.getTopic();
 		List<Message> messages = messageStore.get(topic);
 		if (messages == null) {
-			throw new NullPointerException("Not have topic："+topic);
+			throw new TopicNotFoundException("Not have topic："+topic);
 		}
 		synchronized (messages) {
 			messages.add(message);
-			return messages.size();
+			return messages.size() - 1;
 		}
 	}
 
@@ -39,7 +39,7 @@ public class DefaultMessageStore implements MessageStore{
 	public List<Message> read(String topic, int offset, int maxCount) {
 		List<Message> messages = messageStore.get(topic);
 		if (messages == null) {
-			throw new IllegalArgumentException("Topic 不存在：" + topic);
+			throw new TopicNotFoundException("Topic 不存在：" + topic);
 		}
 		if (offset < 0 || maxCount <= 0) {
 			throw new IllegalArgumentException("offset 或 maxCount 不合法");

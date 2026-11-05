@@ -1,11 +1,14 @@
 package org.tiny.mq.broker;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.tiny.mq.common.CreateTopicRequest;
 import org.tiny.mq.common.Message;
+import org.tiny.mq.common.ProtocolLimits;
 import org.tiny.mq.common.PullMessageRequest;
+import org.tiny.mq.common.PullMessageResponse;
 import org.tiny.mq.common.RemotingCommand;
 import org.tiny.mq.common.RequestCode;
 import org.tiny.mq.common.ResponseCode;
@@ -69,13 +72,22 @@ public final class BrokerProcessor {
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
 		}
+		if (body.length > ProtocolLimits.MAX_MESSAGE_BODY_BYTES) {
+			throw new IllegalArgumentException("消息体过大");
+		}
 		Message data;
 		try {
 			data = JsonCodec.decode(body, Message.class);
 		} catch (JacksonException | IOException e) {
 			throw new IllegalArgumentException("请求体格式不合法", e);
 		}
-		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
+		if (data.getBody() == null) {
+			throw new IllegalArgumentException("消息体不能为空");
+		}
+		if (data.getBody().length > ProtocolLimits.MAX_MESSAGE_BODY_BYTES) {
+			throw new IllegalArgumentException("消息体过大");
+		}
+		if (data.getTopic() == null || data.getTopic().isBlank()) {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
 		long size = messageStore.append(data);
@@ -90,6 +102,7 @@ public final class BrokerProcessor {
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
 		}
+
 		PullMessageRequest data;
 		try {
 			data = JsonCodec.decode(body, PullMessageRequest.class);
@@ -99,12 +112,44 @@ public final class BrokerProcessor {
 		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
+		if (data.getMaxCount() <= 0) {
+			throw new IllegalArgumentException("maxCount 必须大于 0");
+		}
+
+		int count = Math.min(data.getMaxCount(), ProtocolLimits.MAX_PULL_COUNT);
+
 		List<Message> messages = messageStore.read(
 			data.getTopic(),
 			Math.toIntExact(data.getOffset()),
-			data.getMaxCount()
+			count
 		);
-		byte[] encode = JsonCodec.encode(messages);
+		List<Message> selected = new ArrayList<>();
+		for (Message message : messages) {
+			selected.add(message);
+
+			PullMessageResponse payload = new PullMessageResponse(
+				selected,
+				data.getOffset() + selected.size()
+			);
+			RemotingCommand candidate = new RemotingCommand(
+				ResponseCode.SUCCESS,
+				remotingCommand.getRequestId(),
+				JsonCodec.encode(payload)
+			);
+
+			if (JsonCodec.encode(candidate).length > ProtocolLimits.MAX_FRAME_BYTES) {
+				selected.removeLast();
+				if (selected.isEmpty()) {
+					throw new IllegalArgumentException("消息体过大");
+				}
+				break;
+			}
+		}
+		PullMessageResponse payload = new PullMessageResponse(
+			selected,
+			data.getOffset() + selected.size()
+		);
+		byte[] encode = JsonCodec.encode(payload);
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), encode);
 	}
 

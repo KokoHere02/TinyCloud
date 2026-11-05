@@ -17,6 +17,7 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.LineBasedFrameDecoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
+import org.tiny.mq.common.ProtocolLimits;
 
 /**
  * @author hch
@@ -45,7 +46,7 @@ public class RemotingClient {
 					@Override
 					protected void initChannel(SocketChannel channel) throws Exception {
 						channel.pipeline()
-							.addLast(new LineBasedFrameDecoder(1024))
+							.addLast(new LineBasedFrameDecoder(ProtocolLimits.MAX_FRAME_BYTES))
 							.addLast(new StringDecoder(StandardCharsets.UTF_8))
 							.addLast(new StringEncoder(StandardCharsets.UTF_8))
 							.addLast(new ClientHandler());

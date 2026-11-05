@@ -1,9 +1,11 @@
 package org.tiny.mq.remotion;
 
 import java.nio.charset.StandardCharsets;
+import java.util.function.Supplier;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
@@ -15,6 +17,7 @@ import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.LineBasedFrameDecoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
+import org.tiny.mq.common.ProtocolLimits;
 
 /**
  * @author hch
@@ -23,11 +26,11 @@ import io.netty.handler.codec.string.StringEncoder;
 public class RemotingServer {
 
 	private final int port;
-	private final SimpleChannelInboundHandler handler;
+	private final Supplier<? extends ChannelHandler> handlerFactory;
 
-	public RemotingServer(int port, SimpleChannelInboundHandler handler) {
+	public RemotingServer(int port, Supplier<? extends ChannelHandler> handlerFactory) {
 		this.port = port;
-		this.handler = handler;
+		this.handlerFactory = handlerFactory;
 	}
 
 	public void start() throws Exception {
@@ -44,10 +47,10 @@ public class RemotingServer {
 					@Override
 					protected void initChannel(SocketChannel channel) {
 						channel.pipeline()
-							.addLast(new LineBasedFrameDecoder(1024))
+							.addLast(new LineBasedFrameDecoder(ProtocolLimits.MAX_FRAME_BYTES))
 							.addLast(new StringDecoder(StandardCharsets.UTF_8))
 							.addLast(new StringEncoder(StandardCharsets.UTF_8))
-							.addLast(handler);
+							.addLast(handlerFactory.get());
 					}
 				});
 

@@ -7,10 +7,13 @@ package org.tiny.mq.common;
 public class RemotingCommand {
 
 	private int code;
-	private long requestId;
+	private Long  requestId;
 	private byte[] body;
 
-	public RemotingCommand(int code, long requestId, byte[] body) {
+	public RemotingCommand() {
+	}
+
+	public RemotingCommand(int code, Long requestId, byte[] body) {
 		this.code = code;
 		this.requestId = requestId;
 		this.body = body;
@@ -24,11 +27,11 @@ public class RemotingCommand {
 		this.code = code;
 	}
 
-	public long getRequestId() {
+	public Long getRequestId() {
 		return requestId;
 	}
 
-	public void setRequestId(long requestId) {
+	public void setRequestId(Long requestId) {
 		this.requestId = requestId;
 	}
 

@@ -8,4 +8,8 @@ public final  class RequestCode {
 	public static final int CREATE_TOPIC = 1;
 	public static final int SEND_MESSAGE = 2;
 	public static final int PULL_MESSAGE = 3;
+
+	public static final int QUERY_CONSUMER_OFFSET = 4;
+	public static final int COMMIT_CONSUMER_OFFSET = 5;
+
 }

@@ -7,6 +7,7 @@ package org.tiny.mq.common;
 public class CreateTopicRequest {
 
 	private String topic;
+	private int queueCount;
 
 	public CreateTopicRequest() {
 	}
@@ -17,6 +18,14 @@ public class CreateTopicRequest {
 
 	public void setTopic(String topic) {
 		this.topic = topic;
+	}
+
+	public int getQueueCount() {
+		return queueCount;
+	}
+
+	public void setQueueCount(int queueCount) {
+		this.queueCount = queueCount;
 	}
 
 }

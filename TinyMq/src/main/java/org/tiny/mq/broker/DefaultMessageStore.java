@@ -4,9 +4,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import org.tiny.mq.common.Message;
 import org.tiny.mq.common.TopicNotFoundException;
+
+import static org.tiny.mq.common.ProtocolLimits.*;
 
 /**
  * @author hch
@@ -14,45 +17,79 @@ import org.tiny.mq.common.TopicNotFoundException;
  */
 public class DefaultMessageStore implements MessageStore{
 
+	private final ConcurrentMap<String, List<List<Message>>> topics =
+		new ConcurrentHashMap<>();
 
-	private final ConcurrentHashMap<String, List<Message>> messageStore = new ConcurrentHashMap<>();
 	@Override
-	public void createTopic(String topic) {
-			messageStore.computeIfAbsent(topic,
-				key -> Collections.synchronizedList(new ArrayList<>()));
+	public void createTopic(String topic, int queueCount) {
+		if (topic == null || topic.isBlank()) {
+			throw new IllegalArgumentException("topic 或 queueCount 不合法");
+		}
+		if (queueCount <= 0 || queueCount > MAX_QUEUE_COUNT) {
+			throw new IllegalArgumentException("queueCount 超出允许范围");
+		}
+		topics.compute(topic, (key, existing) -> {
+			if (existing != null) {
+				if (existing.size() != queueCount) {
+					throw new IllegalArgumentException("Topic 已存在，队列数量不一致");
+				}
+				return existing;
+			}
+
+			List<List<Message>> queues = new ArrayList<>(queueCount);
+			for (int i = 0; i < queueCount; i++) {
+				queues.add(new ArrayList<>());
+			}
+			return List.copyOf(queues);
+		});
 	}
 
 	@Override
-	public long append(Message message) {
-		String topic = message.getTopic();
-		List<Message> messages = messageStore.get(topic);
-		if (messages == null) {
-			throw new TopicNotFoundException("Not have topic："+topic);
-		}
-		synchronized (messages) {
-			messages.add(message);
-			return messages.size() - 1;
+	public long append(String topic, int queueId, Message message) {
+		List<Message> queue = getQueue(topic, queueId);
+		synchronized (queue) {
+			long offset = queue.size();
+			queue.add(message);
+			return offset;
 		}
 	}
 
-	@Override
-	public List<Message> read(String topic, int offset, int maxCount) {
-		List<Message> messages = messageStore.get(topic);
-		if (messages == null) {
+	private List<Message> getQueue(String topic, int queueId) {
+		List<List<Message>> queues = topics.get(topic);
+		if (queues == null) {
 			throw new TopicNotFoundException("Topic 不存在：" + topic);
 		}
+		if (queueId < 0 || queueId >= queues.size()) {
+			throw new IllegalArgumentException("队列不存在：" + queueId);
+		}
+		return queues.get(queueId);
+	}
+
+	@Override
+	public List<Message> read(String topic, int queueId, int offset, int maxCount) {
 		if (offset < 0 || maxCount <= 0) {
 			throw new IllegalArgumentException("offset 或 maxCount 不合法");
 		}
 
-		synchronized (messages) {
-			if (offset >= messages.size()) {
+		List<Message> queue = getQueue(topic, queueId);
+
+		synchronized (queue) {
+			if (offset >= queue.size()) {
 				return Collections.emptyList();
 			}
-			int end = offset + Math.min(maxCount, messages.size() - offset);
-			return new ArrayList<>(messages.subList(offset, end));
+
+			int end = offset + Math.min(maxCount, queue.size() - offset);
+			return new ArrayList<>(queue.subList(offset, end));
 		}
 
+	}
+
+	@Override
+	public int getMaxOffset(String topic, int queueId) {
+		List<Message> queue = getQueue(topic, queueId);
+		synchronized (queue) {
+			return queue.size();
+		}
 	}
 
 }

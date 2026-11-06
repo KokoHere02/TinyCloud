@@ -10,7 +10,8 @@ import org.tiny.mq.common.Message;
  */
 public interface MessageStore {
 
-	void createTopic(String topic);
-	long append(Message message);
-	List<Message> read(String topic, int offset, int maxCount);
+	void createTopic(String topic, int queueCount);
+	long append(String topic, int queueId, Message message);
+	List<Message> read(String topic, int queueId, int offset, int maxCount);
+	int getMaxOffset(String topic, int queueId);
 }

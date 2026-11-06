@@ -12,6 +12,8 @@ public class ProtocolLimits {
 
 	public static final int MAX_PULL_COUNT = 100;
 
+	public static final int MAX_QUEUE_COUNT = 20;
+
 	private ProtocolLimits() {
 	}
 

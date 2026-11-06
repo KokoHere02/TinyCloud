@@ -4,14 +4,19 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.tiny.mq.common.CommitConsumerOffsetRequest;
+import org.tiny.mq.common.ConsumerOffsetStore;
 import org.tiny.mq.common.CreateTopicRequest;
 import org.tiny.mq.common.Message;
 import org.tiny.mq.common.ProtocolLimits;
 import org.tiny.mq.common.PullMessageRequest;
 import org.tiny.mq.common.PullMessageResponse;
+import org.tiny.mq.common.QueryConsumerOffsetRequest;
+import org.tiny.mq.common.QueryConsumerOffsetResponse;
 import org.tiny.mq.common.RemotingCommand;
 import org.tiny.mq.common.RequestCode;
 import org.tiny.mq.common.ResponseCode;
+import org.tiny.mq.common.SendMessageRequest;
 import org.tiny.mq.common.SendMessageResponse;
 import org.tiny.mq.common.TopicNotFoundException;
 import org.tiny.mq.utils.JsonCodec;
@@ -24,9 +29,11 @@ import tools.jackson.core.JacksonException;
 public final class BrokerProcessor {
 
 	private final MessageStore messageStore;
+	private final ConsumerOffsetStore offsetStore;
 
-	public BrokerProcessor(MessageStore messageStore) {
+	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore) {
 		this.messageStore = messageStore;
+		this.offsetStore = offsetStore;
 	}
 
 	public RemotingCommand process(RemotingCommand request) {
@@ -36,6 +43,8 @@ public final class BrokerProcessor {
 				case RequestCode.CREATE_TOPIC -> createTopic(request);
 				case RequestCode.SEND_MESSAGE -> sentMessage(request);
 				case RequestCode.PULL_MESSAGE -> pullMessage(request);
+				case RequestCode.QUERY_CONSUMER_OFFSET -> queryConsumerOffset(request);
+				case RequestCode.COMMIT_CONSUMER_OFFSET -> commitConsumerOffset(request);
 				default -> error(request, ResponseCode.INVALID_REQUEST, "未知请求类型");
 			};
 
@@ -47,6 +56,64 @@ public final class BrokerProcessor {
 			return error(request, ResponseCode.INTERNAL_ERROR, "服务端处理失败");
 		}
 	}
+
+	private RemotingCommand queryConsumerOffset(RemotingCommand remotingCommand) {
+		byte[] body = remotingCommand.getBody();
+		if (body == null || body.length == 0) {
+			throw new IllegalArgumentException("请求体不能为空");
+		}
+		QueryConsumerOffsetRequest data;
+		try {
+			data = JsonCodec.decode(body, QueryConsumerOffsetRequest.class);
+		} catch (JacksonException | IOException e) {
+			throw new IllegalArgumentException("请求体格式不合法", e);
+		}
+		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
+			throw new IllegalArgumentException("topic 不能为空");
+		}
+		if (data.getGroup() == null || data.getGroup().isBlank()) {
+			throw new IllegalArgumentException("group 不能为空");
+		}
+		if (data.getQueueId() == null) {
+			throw new IllegalArgumentException("queueId 不能为空");
+		}
+		messageStore.getMaxOffset(data.getTopic(), data.getQueueId());
+		long nextOffset = offsetStore.queryOffset(data.getGroup(), data.getTopic(), data.getQueueId());
+		QueryConsumerOffsetResponse response = new QueryConsumerOffsetResponse(nextOffset);
+		byte[] encode = JsonCodec.encode(response);
+		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), encode);
+	}
+
+	private RemotingCommand commitConsumerOffset(RemotingCommand remotingCommand) {
+		byte[] body = remotingCommand.getBody();
+		if (body == null || body.length == 0) {
+			throw new IllegalArgumentException("请求体不能为空");
+		}
+		CommitConsumerOffsetRequest data;
+		try {
+			data = JsonCodec.decode(body, CommitConsumerOffsetRequest.class);
+		} catch (JacksonException | IOException e) {
+			throw new IllegalArgumentException("请求体格式不合法", e);
+		}
+		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
+			throw new IllegalArgumentException("topic 不能为空");
+		}
+		if (data.getGroup() == null || data.getGroup().isBlank()) {
+			throw new IllegalArgumentException("group 不能为空");
+		}
+		if (data.getQueueId() == null) {
+			throw new IllegalArgumentException("queueId 不能为空");
+		}
+		if (data.getNextOffset() == null) {
+			throw new IllegalArgumentException("nextOffset 不能为空");
+		}
+		if (data.getNextOffset() < 0 || data.getNextOffset() > messageStore.getMaxOffset(data.getTopic(), data.getQueueId())) {
+			throw new IllegalArgumentException("nextOffset 不合法");
+		}
+		offsetStore.commitOffset(data.getGroup(), data.getTopic(), data.getQueueId(), data.getNextOffset());
+		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), null);
+	}
+
 
 	private RemotingCommand createTopic(RemotingCommand remotingCommand) {
 		byte[] body = remotingCommand.getBody();
@@ -62,7 +129,7 @@ public final class BrokerProcessor {
 		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
-		messageStore.createTopic(data.getTopic());
+		messageStore.createTopic(data.getTopic(), data.getQueueCount());
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), null);
 
 	}
@@ -72,12 +139,13 @@ public final class BrokerProcessor {
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
 		}
-		if (body.length > ProtocolLimits.MAX_MESSAGE_BODY_BYTES) {
-			throw new IllegalArgumentException("消息体过大");
-		}
-		Message data;
+
+		SendMessageRequest data;
 		try {
-			data = JsonCodec.decode(body, Message.class);
+			data = JsonCodec.decode(body, SendMessageRequest.class);
+			if (data == null) {
+				throw new IllegalArgumentException("json解析失败数据为空");
+			}
 		} catch (JacksonException | IOException e) {
 			throw new IllegalArgumentException("请求体格式不合法", e);
 		}
@@ -90,7 +158,11 @@ public final class BrokerProcessor {
 		if (data.getTopic() == null || data.getTopic().isBlank()) {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
-		long size = messageStore.append(data);
+		Message message = new Message(data.getTopic(), data.getBody());
+		if (data.getQueueId() == null) {
+			throw new IllegalArgumentException("queueId 不能为空");
+		}
+		long size = messageStore.append(data.getTopic(), data.getQueueId() ,message);
 		SendMessageResponse response = new SendMessageResponse();
 		response.setOffset(size);
 		byte[] encode = JsonCodec.encode(response);
@@ -118,8 +190,12 @@ public final class BrokerProcessor {
 
 		int count = Math.min(data.getMaxCount(), ProtocolLimits.MAX_PULL_COUNT);
 
+		if (data.getQueueId() == null) {
+			throw new IllegalArgumentException("queueId 不能为空");
+		}
 		List<Message> messages = messageStore.read(
 			data.getTopic(),
+			data.getQueueId(),
 			Math.toIntExact(data.getOffset()),
 			count
 		);

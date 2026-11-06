@@ -7,15 +7,25 @@ package org.tiny.mq.common;
 public class PullMessageRequest {
 	private String topic;
 	private long offset;
+	private Integer queueId;
 	private int maxCount;
 
 	public PullMessageRequest() {
 	}
 
-	public PullMessageRequest(String topic, long offset, int maxCount) {
+	public PullMessageRequest(String topic, Integer queueId, long offset, int maxCount) {
 		this.topic = topic;
 		this.offset = offset;
+		this.queueId = queueId;
 		this.maxCount = maxCount;
+	}
+
+	public Integer getQueueId() {
+		return queueId;
+	}
+
+	public void setQueueId(Integer queueId) {
+		this.queueId = queueId;
 	}
 
 	public String getTopic() {

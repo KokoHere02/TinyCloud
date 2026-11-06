@@ -8,32 +8,60 @@
         <artifactId>TinyCloud</artifactId>
         <version>1.0</version>
     </parent>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>tinymq-common</module>
+        <module>tinymq-remoting</module>
+        <module>tinymq-broker</module>
+        <module>tinymq-client</module>
+    </modules>
 
     <groupId>org.tiny</groupId>
     <artifactId>TinyMq</artifactId>
+    <version>1.0</version>
 
     <properties>
         <maven.compiler.source>24</maven.compiler.source>
         <maven.compiler.target>24</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <netty.version>5.0.0.Alpha2</netty.version>
+        <jackson.version>3.2.4</jackson.version>
     </properties>
 
-    <dependencies>
-        <!-- Source: https://mvnrepository.com/artifact/io.netty/netty-all -->
-        <dependency>
-            <groupId>io.netty</groupId>
-            <artifactId>netty-all</artifactId>
-            <version>5.0.0.Alpha2</version>
-            <scope>compile</scope>
-        </dependency>
-
-        <!-- Source: https://mvnrepository.com/artifact/tools.jackson.core/jackson-databind -->
-        <dependency>
-            <groupId>tools.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>3.2.4</version>
-            <scope>compile</scope>
-        </dependency>
-    </dependencies>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.tiny.mq</groupId>
+                <artifactId>tinymq-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.tiny.mq</groupId>
+                <artifactId>tinymq-remoting</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.tiny</groupId>
+                <artifactId>tinymq-broker</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.tiny</groupId>
+                <artifactId>tinymq-client</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-all</artifactId>
+                <version>${netty.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>tools.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
 </project>

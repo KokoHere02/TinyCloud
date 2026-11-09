@@ -19,6 +19,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.tiny</groupId>
+            <artifactId>tinymq-broker</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.tiny.mq</groupId>
             <artifactId>tinymq-common</artifactId>
         </dependency>

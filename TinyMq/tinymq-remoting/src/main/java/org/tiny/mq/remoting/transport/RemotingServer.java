@@ -1,6 +1,7 @@
 package org.tiny.mq.remoting.transport;
 
 import java.nio.charset.StandardCharsets;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -115,6 +116,16 @@ public class RemotingServer {
 			currentServer = serverChannel;
 		}
 		currentServer.closeFuture().sync();
+	}
+
+	/** 返回服务端实际绑定的端口，包括使用 0 自动分配的端口。 */
+	public int getLocalPort() {
+		synchronized (lifecycleLock) {
+			if (!started || closed || serverChannel == null) {
+				throw new IllegalStateException("服务端未运行");
+			}
+			return ((InetSocketAddress) serverChannel.localAddress()).getPort();
+		}
 	}
 	public void start() throws Exception {
 		synchronized (lifecycleLock) {

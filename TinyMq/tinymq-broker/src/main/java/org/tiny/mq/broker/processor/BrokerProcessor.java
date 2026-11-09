@@ -1,6 +1,7 @@
 package org.tiny.mq.broker.processor;
 
 import org.tiny.mq.broker.exception.TopicNotFoundException;
+import org.tiny.mq.broker.manager.TopicManager;
 import org.tiny.mq.broker.offset.ConsumerOffsetStore;
 import org.tiny.mq.broker.store.MessageStore;
 
@@ -32,10 +33,12 @@ public final class BrokerProcessor {
 
 	private final MessageStore messageStore;
 	private final ConsumerOffsetStore offsetStore;
+	private final TopicManager topicManager;
 
-	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore) {
+	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager) {
 		this.messageStore = messageStore;
 		this.offsetStore = offsetStore;
+		this.topicManager = topicManager;
 	}
 
 	public RemotingCommand process(RemotingCommand request) {
@@ -117,7 +120,7 @@ public final class BrokerProcessor {
 	}
 
 
-	private RemotingCommand createTopic(RemotingCommand remotingCommand) {
+	private RemotingCommand createTopic(RemotingCommand remotingCommand) throws IOException {
 		byte[] body = remotingCommand.getBody();
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
@@ -131,7 +134,7 @@ public final class BrokerProcessor {
 		if (data == null || data.getTopic() == null || data.getTopic().isBlank()) {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
-		messageStore.createTopic(data.getTopic(), data.getQueueCount());
+		topicManager.createTopic(data.getTopic(), data.getQueueCount());
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), null);
 
 	}

@@ -2,6 +2,7 @@ package org.tiny.mq.broker.store;
 
 import org.tiny.mq.broker.exception.TopicNotFoundException;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,6 +21,32 @@ public class DefaultMessageStore implements MessageStore{
 
 	private final ConcurrentMap<String, List<List<Message>>> topics =
 		new ConcurrentHashMap<>();
+	private final ConcurrentMap<String, Integer> prepared = new ConcurrentHashMap<>();
+
+	@Override
+	public synchronized void prepareTopic(String topic, int queueCount) {
+		if (topic == null || topic.isBlank() || queueCount <= 0 || queueCount > MAX_QUEUE_COUNT) {
+			throw new IllegalArgumentException("topic 或 queueCount 不合法");
+		}
+		if (topics.containsKey(topic) || prepared.putIfAbsent(topic, queueCount) != null) {
+			throw new IllegalStateException("Topic 已经打开：" + topic);
+		}
+	}
+
+	@Override
+	public synchronized void publishTopic(String topic) {
+		Integer count = prepared.get(topic);
+		if (count == null) {
+			throw new IllegalStateException("Topic 尚未准备：" + topic);
+		}
+		createTopic(topic, count);
+		prepared.remove(topic);
+	}
+
+	@Override
+	public void recoverTopic(String topic, int queueCount) {
+		createTopic(topic, queueCount);
+	}
 
 	@Override
 	public void createTopic(String topic, int queueCount) {
@@ -86,11 +113,16 @@ public class DefaultMessageStore implements MessageStore{
 	}
 
 	@Override
-	public int getMaxOffset(String topic, int queueId) {
+	public long getMaxOffset(String topic, int queueId) {
 		List<Message> queue = getQueue(topic, queueId);
 		synchronized (queue) {
 			return queue.size();
 		}
+	}
+
+	@Override
+	public void close() throws IOException {
+		
 	}
 
 }

@@ -8,6 +8,8 @@ import org.tiny.mq.broker.store.MessageStore;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.tiny.mq.common.protocol.request.CommitConsumerOffsetRequest;
 import org.tiny.mq.common.protocol.request.CreateTopicRequest;
@@ -30,6 +32,7 @@ import tools.jackson.core.JacksonException;
  * @date 2026/11/4
  */
 public final class BrokerProcessor {
+	private static final Logger LOGGER = Logger.getLogger(BrokerProcessor.class.getName());
 
 	private final MessageStore messageStore;
 	private final ConsumerOffsetStore offsetStore;
@@ -58,11 +61,12 @@ public final class BrokerProcessor {
 		} catch (IllegalArgumentException e) {
 			return error(request, ResponseCode.INVALID_REQUEST, e.getMessage());
 		} catch (Exception e) {
+			LOGGER.log(Level.SEVERE, "处理 Broker 请求失败，code=" + request.getCode(), e);
 			return error(request, ResponseCode.INTERNAL_ERROR, "服务端处理失败");
 		}
 	}
 
-	private RemotingCommand queryConsumerOffset(RemotingCommand remotingCommand) {
+	private RemotingCommand queryConsumerOffset(RemotingCommand remotingCommand) throws IOException {
 		byte[] body = remotingCommand.getBody();
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
@@ -89,7 +93,7 @@ public final class BrokerProcessor {
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), encode);
 	}
 
-	private RemotingCommand commitConsumerOffset(RemotingCommand remotingCommand) {
+	private RemotingCommand commitConsumerOffset(RemotingCommand remotingCommand) throws IOException {
 		byte[] body = remotingCommand.getBody();
 		if (body == null || body.length == 0) {
 			throw new IllegalArgumentException("请求体不能为空");
@@ -167,7 +171,12 @@ public final class BrokerProcessor {
 		if (data.getQueueId() == null) {
 			throw new IllegalArgumentException("queueId 不能为空");
 		}
-		long size = messageStore.append(data.getTopic(), data.getQueueId() ,message);
+		long size = 0;
+		try {
+			size = messageStore.append(data.getTopic(), data.getQueueId() ,message);
+		} catch (IOException e) {
+			throw new RuntimeException("读取文件移除",e);
+		}
 		SendMessageResponse response = new SendMessageResponse();
 		response.setOffset(size);
 		byte[] encode = JsonCodec.encode(response);
@@ -198,12 +207,17 @@ public final class BrokerProcessor {
 		if (data.getQueueId() == null) {
 			throw new IllegalArgumentException("queueId 不能为空");
 		}
-		List<Message> messages = messageStore.read(
-			data.getTopic(),
-			data.getQueueId(),
-			Math.toIntExact(data.getOffset()),
-			count
-		);
+		List<Message> messages = null;
+		try {
+			messages = messageStore.read(
+				data.getTopic(),
+				data.getQueueId(),
+				Math.toIntExact(data.getOffset()),
+				count
+			);
+		} catch (IOException e) {
+			throw new RuntimeException("读取文件异常", e);
+		}
 		List<Message> selected = new ArrayList<>();
 		for (Message message : messages) {
 			selected.add(message);

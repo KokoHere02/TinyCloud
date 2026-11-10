@@ -36,7 +36,7 @@ public class TopicManager {
 		List<TopicMetadata> loaded = metadataStore.load();
 		state = State.FAILED;
 		for (TopicMetadata metadata : loaded) {
-			messageStore.createTopic(metadata.name(), metadata.queueCount());
+			messageStore.recoverTopic(metadata.name(), metadata.queueCount());
 			topics.put(metadata.name(), metadata);
 		}
 		state = State.READY;
@@ -61,10 +61,11 @@ public class TopicManager {
 		TopicMetadata newTopic = new TopicMetadata(name, queueCount);
 		List<TopicMetadata> snapshot = new ArrayList<>(topics.values());
 		snapshot.add(newTopic);
-		metadataStore.save(snapshot);
-		// 文件已提交；如果内存更新失败，需要重启恢复，不能继续写入。
 		state = State.FAILED;
-		messageStore.createTopic(name, queueCount);
+		// 文件先创建且保持不可见；元数据提交后才开放队列。
+		messageStore.prepareTopic(name, queueCount);
+		metadataStore.save(snapshot);
+		messageStore.publishTopic(name);
 		topics.put(name, newTopic);
 		state = State.READY;
 	}

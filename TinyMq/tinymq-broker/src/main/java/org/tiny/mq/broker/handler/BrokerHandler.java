@@ -4,10 +4,15 @@ import org.tiny.mq.broker.processor.BrokerProcessor;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import org.tiny.mq.common.protocol.RemotingCommand;
+import org.tiny.mq.common.protocol.ResponseCode;
 import org.tiny.mq.remoting.codec.JsonCodec;
 import tools.jackson.core.JacksonException;
 
@@ -16,11 +21,18 @@ import tools.jackson.core.JacksonException;
  * @date 2026/11/5
  */
 public class BrokerHandler extends SimpleChannelInboundHandler<String> {
+	private static final Logger LOGGER = Logger.getLogger(BrokerHandler.class.getName());
 
 	private final BrokerProcessor processor;
+	private final Executor executor;
 
 	public BrokerHandler(BrokerProcessor brokerProcessor) {
+		this(brokerProcessor, Runnable::run);
+	}
+
+	public BrokerHandler(BrokerProcessor brokerProcessor, Executor executor) {
 		this.processor = brokerProcessor;
+		this.executor = executor;
 	}
 
 	@Override
@@ -41,7 +53,15 @@ public class BrokerHandler extends SimpleChannelInboundHandler<String> {
 			return;
 		}
 
-		RemotingCommand response = processor.process(request);
+		try {
+			executor.execute(() -> writeResponse(ctx, processor.process(request)));
+		} catch (RejectedExecutionException e) {
+			writeResponse(ctx, new RemotingCommand(ResponseCode.SERVER_BUSY, request.getRequestId(),
+				JsonCodec.encode("服务繁忙，请稍后重试")));
+		}
+	}
+
+	private void writeResponse(ChannelHandlerContext ctx, RemotingCommand response) {
 		byte[] responseBytes = JsonCodec.encode(response);
 		String responseJson = new String(responseBytes, StandardCharsets.UTF_8);
 
@@ -51,7 +71,7 @@ public class BrokerHandler extends SimpleChannelInboundHandler<String> {
 
 	@Override
 	public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
-		cause.printStackTrace();
+		LOGGER.log(Level.WARNING, "Broker 连接发生错误", cause);
 		ctx.close();
 	}
 

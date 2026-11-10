@@ -118,6 +118,13 @@ public class RemotingServer {
 		currentServer.closeFuture().sync();
 	}
 
+	/** 停止接受新连接；现有连接由 close() 关闭。 */
+	public void stopAccepting() {
+		Channel currentServer;
+		synchronized (lifecycleLock) { currentServer = serverChannel; }
+		if (currentServer != null) currentServer.close().awaitUninterruptibly();
+	}
+
 	/** 返回服务端实际绑定的端口，包括使用 0 自动分配的端口。 */
 	public int getLocalPort() {
 		synchronized (lifecycleLock) {

@@ -11,5 +11,6 @@ public final class ResponseCode {
 	public static final int INVALID_REQUEST = 21;
 	public static final int INTERNAL_ERROR = 22;
 	public static final int TOPIC_NOT_FOUND = 23;
+	public static final int SERVER_BUSY = 24;
 
 }

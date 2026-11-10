@@ -7,7 +7,7 @@ import static org.junit.Assert.fail;
 
 public class InMemoryConsumerOffsetStoreTest {
     @Test
-    public void offsetsAreIsolatedByGroupTopicAndQueue() {
+    public void offsetsAreIsolatedByGroupTopicAndQueue() throws Exception {
         ConsumerOffsetStore store = new InMemoryConsumerOffsetStore();
         assertEquals(0L, store.queryOffset("group-a", "topic-a", 0));
 
@@ -19,7 +19,7 @@ public class InMemoryConsumerOffsetStoreTest {
     }
 
     @Test
-    public void committedOffsetDoesNotMoveBackwards() {
+    public void committedOffsetDoesNotMoveBackwards() throws Exception {
         ConsumerOffsetStore store = new InMemoryConsumerOffsetStore();
         store.commitOffset("group", "topic", 0, 5);
         store.commitOffset("group", "topic", 0, 3);
@@ -29,7 +29,7 @@ public class InMemoryConsumerOffsetStoreTest {
     }
 
     @Test
-    public void negativeOffsetIsRejectedWithoutChangingStoredOffset() {
+    public void negativeOffsetIsRejectedWithoutChangingStoredOffset() throws Exception {
         ConsumerOffsetStore store = new InMemoryConsumerOffsetStore();
         store.commitOffset("group", "topic", 0, 2);
         try {

@@ -15,6 +15,7 @@
         <module>tinymq-remoting</module>
         <module>tinymq-broker</module>
         <module>tinymq-client</module>
+        <module>tinymq-namesrv</module>
     </modules>
 
     <groupId>org.tiny</groupId>

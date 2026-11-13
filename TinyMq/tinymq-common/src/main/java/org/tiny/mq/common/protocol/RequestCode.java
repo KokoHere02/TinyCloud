@@ -12,4 +12,10 @@ public final  class RequestCode {
 	public static final int QUERY_CONSUMER_OFFSET = 4;
 	public static final int COMMIT_CONSUMER_OFFSET = 5;
 
+	public static final int REGISTER_BROKER = 6;
+	public static final int BROKER_HEARTBEAT = 6;
+	public static final int UNREGISTER_BROKER = 6;
+	public static final int QUERY_TOPIC_ROUTE = 6;
+
+
 }

@@ -16,6 +16,12 @@ public class BrokerRouteInfo {
 	public BrokerRouteInfo() {
 	}
 
+	public BrokerRouteInfo(String brokerName, String brokerAddress, int queueCount) {
+		this.brokerName = brokerName;
+		this.brokerAddress = brokerAddress;
+		this.queueCount = queueCount;
+	}
+
 	public String getBrokerName() {
 		return brokerName;
 	}

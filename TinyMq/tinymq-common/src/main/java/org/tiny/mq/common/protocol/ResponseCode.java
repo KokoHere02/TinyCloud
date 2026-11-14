@@ -12,5 +12,8 @@ public final class ResponseCode {
 	public static final int INTERNAL_ERROR = 22;
 	public static final int TOPIC_NOT_FOUND = 23;
 	public static final int SERVER_BUSY = 24;
+	public static final int SYSTEM_ERROR = 25;
+	public static final int BROKER_NOT_REGISTERED = 26;
+	public static final int BROKER_INSTANCE_CONFLICT = 27;
 
 }

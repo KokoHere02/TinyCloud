@@ -37,11 +37,18 @@ public final class BrokerProcessor {
 	private final MessageStore messageStore;
 	private final ConsumerOffsetStore offsetStore;
 	private final TopicManager topicManager;
+	private final Runnable topicChanged;
 
 	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager) {
+		this(messageStore, offsetStore, topicManager, () -> {});
+	}
+
+	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager,
+			Runnable topicChanged) {
 		this.messageStore = messageStore;
 		this.offsetStore = offsetStore;
 		this.topicManager = topicManager;
+		this.topicChanged = java.util.Objects.requireNonNull(topicChanged, "topicChanged");
 	}
 
 	public RemotingCommand process(RemotingCommand request) {
@@ -139,6 +146,7 @@ public final class BrokerProcessor {
 			throw new IllegalArgumentException("topic 不能为空");
 		}
 		topicManager.createTopic(data.getTopic(), data.getQueueCount());
+		topicChanged.run();
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), null);
 
 	}

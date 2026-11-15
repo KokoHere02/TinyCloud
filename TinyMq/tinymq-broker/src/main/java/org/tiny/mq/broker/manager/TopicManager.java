@@ -43,6 +43,13 @@ public class TopicManager {
 
 	}
 
+	public synchronized List<TopicMetadata> snapshotTopics() {
+		if (state != State.READY) {
+			throw new IllegalArgumentException("Topic 管理器尚未准备好");
+		}
+		return List.copyOf(topics.values());
+	}
+
 	public synchronized void createTopic(String name, int queueCount) throws IOException {
 		if (state != State.READY) {
 			throw new IllegalStateException("Topic 管理器尚未加载或不可用");

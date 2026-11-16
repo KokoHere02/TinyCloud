@@ -1,5 +1,7 @@
 package org.tiny.mq.broker.config;
 
+import java.nio.file.Path;
+
 /**
  * @author hch
  * @date 2026/11/15
@@ -15,6 +17,16 @@ public class BrokerConfig {
 	private long requestTimeoutMillis = 3000;
 	private long heartbeatIntervalMillis = 10_000;
 	private long retryIntervalMillis = 3000;
+
+	private Path dataDir;
+
+	public Path getDataDir() {
+		return dataDir;
+	}
+
+	public void setDataDir(Path dataDir) {
+		this.dataDir = dataDir;
+	}
 
 	public String getBrokerName() {
 		return brokerName;

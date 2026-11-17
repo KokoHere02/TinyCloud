@@ -32,7 +32,7 @@ public class NameServerClient implements AutoCloseable {
         if (remotingClient != null) return;
         RemotingClient client = new RemotingClient(host, port);
         try {
-            client.start();
+            client.connect();
             remotingClient = client;
         } catch (Exception e) {
             try { client.close(); } catch (Exception closeError) { e.addSuppressed(closeError); }

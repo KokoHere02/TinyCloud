@@ -26,7 +26,7 @@ public class BrokerClient implements AutoCloseable  {
 	}
 
 	public void start() throws Exception {
-		remotingClient.start();
+		remotingClient.connect();
 	}
 
 	public RemotingCommand  request(int code, Object body) throws Exception {

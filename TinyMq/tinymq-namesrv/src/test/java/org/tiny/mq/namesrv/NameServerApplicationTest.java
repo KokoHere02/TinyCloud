@@ -22,7 +22,7 @@ public class NameServerApplicationTest {
             assertThrows(IllegalStateException.class, application::start);
             RemotingClient client = new RemotingClient("127.0.0.1", application.getLocalPort());
             try {
-                client.start();
+                client.connect();
                 RegisterBrokerRequest request = new RegisterBrokerRequest();
                 request.setBrokerName("broker"); request.setBrokerInstanceId("instance");
                 request.setBrokerAddress("localhost:9876"); request.setTopics(List.<TopicRouteInfo>of());

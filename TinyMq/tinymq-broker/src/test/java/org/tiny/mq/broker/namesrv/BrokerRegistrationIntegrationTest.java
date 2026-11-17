@@ -42,7 +42,7 @@ public class BrokerRegistrationIntegrationTest {
         RemotingClient query = null;
         try {
             service.start();
-            query = new RemotingClient("127.0.0.1", port); query.start();
+            query = new RemotingClient("127.0.0.1", port); query.connect();
             RemotingClient firstQuery = query;
             await(() -> routeCount(firstQuery, "initial") == 1);
             BrokerProcessor processor = new BrokerProcessor(store, new InMemoryConsumerOffsetStore(), manager, service::onTopicChanged);
@@ -53,7 +53,7 @@ public class BrokerRegistrationIntegrationTest {
             query.close(); query = null;
             server.close();
             server = new NameServerApplication(port, serverConfig); server.start();
-            query = new RemotingClient("127.0.0.1", port); query.start();
+            query = new RemotingClient("127.0.0.1", port); query.connect();
             RemotingClient secondQuery = query;
             await(() -> routeCount(secondQuery, "new-topic") == 1);
             service.close();

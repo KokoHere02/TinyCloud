@@ -48,7 +48,7 @@ public class RemotingClient {
 		this.port = port;
 	}
 
-	public void start() throws Exception {
+	public void connect() throws Exception {
 		synchronized (lifecycleLock) {
 			if (state != State.NEW) {
 				throw new IllegalStateException("客户端只能启动一次");

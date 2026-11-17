@@ -32,9 +32,9 @@ public class RemotingClientLifecycleTest {
             });
             RemotingClient client = new RemotingClient("127.0.0.1", server.getLocalPort());
             try {
-                client.start();
+                client.connect();
                 try {
-                    client.start();
+                    client.connect();
                     fail("second start must fail");
                 } catch (IllegalStateException expected) { }
                 Future<Exception> request = executor.submit(() -> {
@@ -49,7 +49,7 @@ public class RemotingClientLifecycleTest {
                 client.close();
                 assertNotNull(request.get(5, TimeUnit.SECONDS));
                 try {
-                    client.start();
+                    client.connect();
                     fail("closed client must not restart");
                 } catch (IllegalStateException expected) { }
                 peer.get(5, TimeUnit.SECONDS);

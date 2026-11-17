@@ -23,7 +23,7 @@ public class NameServerIntegrationTest {
         try {
             server.start();
             client = new RemotingClient("127.0.0.1", server.getLocalPort());
-            client.start();
+            client.connect();
             RegisterBrokerRequest register = new RegisterBrokerRequest();
             register.setBrokerName("broker"); register.setBrokerInstanceId("one"); register.setBrokerAddress("host:9876");
             TopicRouteInfo topic = new TopicRouteInfo(); topic.setTopic("orders"); topic.setQueueCount(2);

@@ -37,8 +37,8 @@ public class ProducerConsumerIntegrationTest {
             int port = server.getLocalPort();
             try (Producer producer = new Producer("127.0.0.1", port, 5000);
                  Consumer consumer = new Consumer("127.0.0.1", port, "test-group", 5000)) {
-                producer.start();
-                consumer.start();
+                producer.connect();
+                consumer.connect();
 
                 String topic = "integration-topic";
                 byte[] body = "Hello TinyMq".getBytes(StandardCharsets.UTF_8);
@@ -59,7 +59,7 @@ public class ProducerConsumerIntegrationTest {
 
                 // 另一个消费组有独立位点，仍然可以从头消费。
                 try (Consumer otherGroup = new Consumer("127.0.0.1", port, "other-group", 5000)) {
-                    otherGroup.start();
+                    otherGroup.connect();
                     assertEquals(0L, otherGroup.queryOffset(topic, 0).getNextOffset());
                     assertArrayEquals(body, otherGroup.pull(topic, 0, 0, 10)
                         .getMessages().get(0).getBody());

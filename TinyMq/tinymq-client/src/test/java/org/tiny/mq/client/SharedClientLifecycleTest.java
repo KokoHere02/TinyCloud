@@ -20,8 +20,8 @@ public class SharedClientLifecycleTest {
         TrackingClient shared = new TrackingClient();
         Producer producer = new Producer(shared);
         Consumer consumer = new Consumer("group", shared);
-        producer.start();
-        consumer.start();
+        producer.connect();
+        consumer.connect();
         producer.close();
         consumer.close();
         assertEquals(0, shared.starts);

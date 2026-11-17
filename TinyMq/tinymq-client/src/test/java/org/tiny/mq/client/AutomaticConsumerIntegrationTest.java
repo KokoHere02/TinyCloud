@@ -34,7 +34,7 @@ public class AutomaticConsumerIntegrationTest {
     private static BrokerClient sharedClient;
     private static Producer producer;
 
-    @BeforeClass public static void startBroker() throws Exception {
+    @BeforeClass public static void connectBroker() throws Exception {
         store = new DefaultMessageStore();
         TopicManager manager = new TopicManager(store,
             new FileTopicMetadataStore(directory.getRoot().toPath()));
@@ -76,7 +76,7 @@ public class AutomaticConsumerIntegrationTest {
                 messages.add(message.getTopic() + ":" + text(message.getBody()));
                 received.countDown();
             });
-            consumer.start();
+            consumer.connect();
             producer.send("auto-orders", 0, bytes("order"));
             producer.send("auto-payments", 0, bytes("payment"));
             assertTrue("listeners did not receive both messages", received.await(10, TimeUnit.SECONDS));
@@ -109,7 +109,7 @@ public class AutomaticConsumerIntegrationTest {
                     secondHandled.countDown();
                 }
             });
-            consumer.start();
+            consumer.connect();
             try {
                 assertTrue("first message was not retried", retryStarted.await(10, TimeUnit.SECONDS));
                 assertEquals(0L, consumer.queryOffset("auto-retry", 0).getNextOffset());
@@ -133,7 +133,7 @@ public class AutomaticConsumerIntegrationTest {
                 oldMessages.add(text(message.getBody()));
                 first.countDown();
             });
-            consumer.start();
+            consumer.connect();
             producer.send("auto-resume", 0, bytes("first"));
             assertTrue(first.await(10, TimeUnit.SECONDS));
             awaitOffset(consumer, "auto-resume", 1);
@@ -146,7 +146,7 @@ public class AutomaticConsumerIntegrationTest {
                 resumedMessages.add(text(message.getBody()));
                 resumed.countDown();
             });
-            consumer.start();
+            consumer.connect();
             assertTrue(resumed.await(10, TimeUnit.SECONDS));
             awaitOffset(consumer, "auto-resume", 2);
         }
@@ -167,8 +167,8 @@ public class AutomaticConsumerIntegrationTest {
             });
             assertThrows(IllegalArgumentException.class,
                 () -> consumer.subscribe("auto-lifecycle", 0, 1, message -> { }));
-            consumer.start();
-            assertThrows(IllegalStateException.class, consumer::start);
+            consumer.connect();
+            assertThrows(IllegalStateException.class, consumer::connect);
             assertThrows(IllegalStateException.class,
                 () -> consumer.subscribe("another", 0, 1, message -> { }));
             producer.send("auto-lifecycle", 0, bytes("message"));
@@ -176,7 +176,7 @@ public class AutomaticConsumerIntegrationTest {
             assertTrue(closeError.get() instanceof IllegalStateException);
             awaitOffset(consumer, "auto-lifecycle", 1);
         }
-        assertThrows(IllegalStateException.class, consumer::start);
+        assertThrows(IllegalStateException.class, consumer::connect);
         assertThrows(IllegalStateException.class,
             () -> consumer.subscribe("after-close", 0, 1, message -> { }));
     }

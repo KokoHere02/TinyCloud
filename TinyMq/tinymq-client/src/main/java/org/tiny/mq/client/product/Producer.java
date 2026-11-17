@@ -1,64 +1,151 @@
 package org.tiny.mq.client.product;
 
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.tiny.mq.client.internal.BrokerClient;
+import org.tiny.mq.client.namesrv.NameServerClient;
+import org.tiny.mq.client.selector.MessageQueue;
+import org.tiny.mq.client.selector.QueueSelector;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.request.CreateTopicRequest;
 import org.tiny.mq.common.protocol.request.SendMessageRequest;
+import org.tiny.mq.common.protocol.response.BrokerRouteInfo;
 import org.tiny.mq.common.protocol.response.SendMessageResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
 
-/**
- * @author hch
- * @date 2026/11/6
- */
 public class Producer implements AutoCloseable {
+    private final BrokerClient brokerClient;
+    private final boolean ownsClient;
+    private final NameServerClient nameServerClient;
+    private final long timeoutMillis;
+    private final QueueSelector queueSelector = new QueueSelector();
+    private final Map<String, BrokerClient> brokerClients = new HashMap<>();
+    private boolean connected;
+    private boolean closed;
 
-	private final BrokerClient client;
-	private final boolean ownsClient;
+    public Producer(String host, int port, long timeoutMillis) {
+        this(new BrokerClient(host, port, timeoutMillis), true, null, timeoutMillis);
+    }
 
-	public Producer(String host, int port, long timeoutMillis) {
-		this.client = new BrokerClient(host, port, timeoutMillis);
-		this.ownsClient = true;
-	}
+    /** 外部连接的启动和关闭由调用方负责。 */
+    public Producer(BrokerClient client) {
+        this(Objects.requireNonNull(client, "client"), false, null, 0);
+    }
 
-	/** 使用外部管理的连接；调用方负责启动和关闭该连接。 */
-	public Producer(BrokerClient client) {
-		this.client = java.util.Objects.requireNonNull(client, "client");
-		this.ownsClient = false;
-	}
+    private Producer(BrokerClient brokerClient, boolean ownsClient,
+                     NameServerClient nameServerClient, long timeoutMillis) {
+        this.brokerClient = brokerClient;
+        this.ownsClient = ownsClient;
+        this.nameServerClient = nameServerClient;
+        this.timeoutMillis = timeoutMillis;
+    }
 
-	public void start() throws Exception {
-		if (ownsClient) {
-			client.start();
-		}
-	}
+    public static Producer withBroker(String host, int port, long timeoutMillis) {
+        return new Producer(host, port, timeoutMillis);
+    }
 
-	public long send(String topic, int queueId, byte[] body) throws Exception {
-		SendMessageRequest request = new SendMessageRequest();
-		request.setTopic(topic);
-		request.setBody(body);
-		request.setQueueId(queueId);
-		RemotingCommand requested = client.request(RequestCode.SEND_MESSAGE, request);
-		SendMessageResponse response = JsonCodec.decode(requested.getBody(), SendMessageResponse.class);
-		return response.getOffset();
-	}
+    public static Producer withNameServer(String host, int port, long timeoutMillis) {
+        return new Producer(null, false, new NameServerClient(host, port, timeoutMillis), timeoutMillis);
+    }
 
-	public void createTopic(
-		String topic,
-		int queueCount
-	) throws Exception {
-		CreateTopicRequest request = new CreateTopicRequest();
-		request.setTopic(topic);
-		request.setQueueCount(queueCount);
-		client.request(RequestCode.CREATE_TOPIC, request);
-	}
+    public synchronized void connect() throws Exception {
+        if (closed || connected) throw new IllegalStateException("Producer 只能连接一次");
+        if (nameServerClient != null) nameServerClient.connect();
+        else if (ownsClient) brokerClient.start();
+        connected = true;
+    }
 
-	@Override
-	public void close() throws Exception {
-		if (ownsClient) {
-			client.close();
-		}
-	}
+    /** 直连模式：使用调用方指定的队列。 */
+    public synchronized long send(String topic, int queueId, byte[] body) throws Exception {
+        requireConnected();
+        if (brokerClient == null) throw new IllegalStateException("该方法需要直连 Broker");
+        return sendMessage(brokerClient, topic, queueId, body);
+    }
 
+    /** NameServer 模式：查询路由并轮询选择队列。 */
+    public synchronized long send(String topic, byte[] body) throws Exception {
+        requireConnected();
+        MessageQueue queue = queueSelector.select(topic, getQueues(topic));
+        return sendMessage(getBrokerClient(queue.brokerAddress()), topic, queue.queueId(), body);
+    }
+
+    private long sendMessage(BrokerClient client, String topic, int queueId, byte[] body) throws Exception {
+        SendMessageRequest request = new SendMessageRequest();
+        request.setTopic(topic);
+        request.setBody(body);
+        request.setQueueId(queueId);
+        RemotingCommand response = client.request(RequestCode.SEND_MESSAGE, request);
+        return JsonCodec.decode(response.getBody(), SendMessageResponse.class).getOffset();
+    }
+
+    public synchronized List<MessageQueue> getQueues(String topic) throws Exception {
+        requireConnected();
+        if (nameServerClient == null) throw new IllegalStateException("该方法需要连接 NameServer");
+        List<MessageQueue> queues = new ArrayList<>();
+        for (BrokerRouteInfo broker : nameServerClient.queryTopicRoute(topic).getBrokers()) {
+            if (broker == null || broker.getBrokerName() == null || broker.getBrokerName().isBlank()
+                    || broker.getBrokerAddress() == null || broker.getBrokerAddress().isBlank()
+                    || broker.getQueueCount() <= 0 || broker.getQueueCount() > org.tiny.mq.common.protocol.ProtocolLimits.MAX_QUEUE_COUNT) {
+                throw new IllegalStateException("NameServer 返回了不合法的 Broker 路由");
+            }
+            for (int queueId = 0; queueId < broker.getQueueCount(); queueId++) {
+                queues.add(new MessageQueue(topic, broker.getBrokerName(), broker.getBrokerAddress(), queueId));
+            }
+        }
+        queues.sort(Comparator.comparing(MessageQueue::brokerName).thenComparingInt(MessageQueue::queueId));
+        return List.copyOf(queues);
+    }
+
+    private BrokerClient getBrokerClient(String address) throws Exception {
+        BrokerClient existing = brokerClients.get(address);
+        if (existing != null) return existing;
+        URI uri = URI.create("tcp://" + address);
+        if (uri.getHost() == null || uri.getPort() < 1 || uri.getPort() > 65535
+                || uri.getUserInfo() != null || !uri.getRawPath().isEmpty()
+                || uri.getQuery() != null || uri.getFragment() != null) {
+            throw new IllegalArgumentException("Broker 地址不合法：" + address);
+        }
+        BrokerClient client = new BrokerClient(uri.getHost(), uri.getPort(), timeoutMillis);
+        try { client.start(); }
+        catch (Exception e) {
+            try { client.close(); } catch (Exception closeError) { e.addSuppressed(closeError); }
+            throw e;
+        }
+        brokerClients.put(address, client);
+        return client;
+    }
+
+    public synchronized void createTopic(String topic, int queueCount) throws Exception {
+        requireConnected();
+        if (brokerClient == null) throw new IllegalStateException("创建 Topic 需要直连 Broker");
+        CreateTopicRequest request = new CreateTopicRequest();
+        request.setTopic(topic);
+        request.setQueueCount(queueCount);
+        brokerClient.request(RequestCode.CREATE_TOPIC, request);
+    }
+
+    private void requireConnected() {
+        if (!connected || closed) throw new IllegalStateException("Producer 未连接或已关闭");
+    }
+
+    @Override public synchronized void close() throws Exception {
+        if (closed) return;
+        closed = true;
+        Exception failure = null;
+        List<AutoCloseable> clients = new ArrayList<>(brokerClients.values());
+        if (ownsClient) clients.add(brokerClient);
+        if (nameServerClient != null) clients.add(nameServerClient);
+        for (AutoCloseable client : clients) {
+            try { client.close(); }
+            catch (Exception e) { if (failure == null) failure = e; else failure.addSuppressed(e); }
+        }
+        brokerClients.clear();
+        if (failure != null) throw failure;
+    }
 }

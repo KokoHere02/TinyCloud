@@ -37,7 +37,7 @@ public class PersistentBrokerIntegrationTest {
         try {
             server.start();
             try (Producer producer = new Producer("127.0.0.1", server.getLocalPort(), 5000)) {
-                producer.start();
+                producer.connect();
                 try {
                     producer.createTopic("orders", 1);
                     fail("rejected request must return busy");
@@ -53,7 +53,7 @@ public class PersistentBrokerIntegrationTest {
         try (TestBroker broker = new TestBroker(data);
              Producer producer = new Producer("127.0.0.1", broker.port(), 5000);
              Consumer consumer = new Consumer("127.0.0.1", broker.port(), "group", 5000)) {
-            producer.start(); consumer.start();
+            producer.connect(); consumer.connect();
             producer.createTopic("orders", 1);
             producer.send("orders", 0, "first".getBytes(StandardCharsets.UTF_8));
             producer.send("orders", 0, "second".getBytes(StandardCharsets.UTF_8));
@@ -61,7 +61,7 @@ public class PersistentBrokerIntegrationTest {
         }
         try (TestBroker broker = new TestBroker(data);
              Consumer consumer = new Consumer("127.0.0.1", broker.port(), "group", 5000)) {
-            consumer.start();
+            consumer.connect();
             long offset = consumer.queryOffset("orders", 0).getNextOffset();
             assertEquals(1, offset);
             assertArrayEquals("second".getBytes(StandardCharsets.UTF_8),

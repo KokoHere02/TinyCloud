@@ -52,7 +52,7 @@ public class Consumer implements AutoCloseable{
 		this.ownsClient = true;
 	}
 
-	public synchronized void start() throws Exception {
+	public synchronized void connect() throws Exception {
 		if (state != State.NEW) {
 			throw new IllegalStateException("Consumer 只能启动一次");
 		}

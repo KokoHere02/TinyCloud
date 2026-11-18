@@ -2,6 +2,9 @@ package org.tiny.mq.client;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -11,6 +14,7 @@ import org.tiny.mq.broker.offset.InMemoryConsumerOffsetStore;
 import org.tiny.mq.broker.processor.BrokerProcessor;
 import org.tiny.mq.broker.store.DefaultMessageStore;
 import org.tiny.mq.broker.store.FileTopicMetadataStore;
+import org.tiny.mq.client.consumer.Consumer;
 import org.tiny.mq.client.exception.BrokerException;
 import org.tiny.mq.client.product.Producer;
 import org.tiny.mq.common.protocol.RequestCode;
@@ -119,10 +123,71 @@ public class RoutedProducerIntegrationTest {
         }
     }
 
+    @Test public void topicSubscriptionConsumesAndCommitsOnBothBrokers() throws Exception {
+        InMemoryConsumerOffsetStore offsetsA = new InMemoryConsumerOffsetStore();
+        InMemoryConsumerOffsetStore offsetsB = new InMemoryConsumerOffsetStore();
+        RemotingServer a = broker(new DefaultMessageStore(), "a", 0, offsetsA);
+        RemotingServer b = broker(new DefaultMessageStore(), "b", 0, offsetsB);
+        try (AutoCloseable closeA = a::close; AutoCloseable closeB = b::close;
+             NameServerApplication namesrv = new NameServerApplication(0, new NameServerConfig())) {
+            namesrv.start();
+            a.start();
+            b.start();
+            int port = namesrv.getLocalPort();
+            RemotingClient registration = new RemotingClient("127.0.0.1", port);
+            try {
+                registration.connect();
+                register(registration, "a", a.getLocalPort());
+                register(registration, "b", b.getLocalPort());
+            } finally {
+                registration.close();
+            }
+
+            ConcurrentLinkedQueue<String> messages = new ConcurrentLinkedQueue<>();
+            CountDownLatch handled = new CountDownLatch(4);
+            try (Producer producer = Producer.withNameServer("127.0.0.1", port, 5000);
+                 Consumer consumer = Consumer.withNameServer("127.0.0.1", port, "orders-group", 5000)) {
+                consumer.subscribe("orders", 10, message -> {
+                    messages.add(new String(message.getBody(), StandardCharsets.UTF_8));
+                    handled.countDown();
+                });
+                assertThrows(IllegalArgumentException.class, () -> consumer.subscribe("orders", 10, m -> {}));
+                producer.connect();
+                for (int i = 0; i < 4; i++) {
+                    producer.send("orders", ("message-" + i).getBytes(StandardCharsets.UTF_8));
+                }
+                consumer.connect();
+                assertTrue(handled.await(10, TimeUnit.SECONDS));
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                for (InMemoryConsumerOffsetStore offsets : List.of(offsetsA, offsetsB)) {
+                    for (int id = 0; id < 2; id++) {
+                        while (offsets.queryOffset("orders-group", "orders", id) == 0 && System.nanoTime() < deadline) {
+                            Thread.sleep(20);
+                        }
+                        assertEquals(1, offsets.queryOffset("orders-group", "orders", id));
+                    }
+                }
+            }
+            assertEquals(List.of("message-0", "message-1", "message-2", "message-3"),
+                messages.stream().sorted().toList());
+            try (Consumer consumer = Consumer.withNameServer("127.0.0.1", port, "other-group", 5000)) {
+                consumer.subscribe("orders", 1, m -> messages.add("unexpected"));
+                consumer.subscribe("missing", 1, m -> {});
+                assertTrue(assertThrows(IllegalStateException.class, consumer::connect).getMessage().contains("missing"));
+                assertEquals(4, messages.size());
+            }
+        }
+    }
+
     private RemotingServer broker(DefaultMessageStore store, String name, int port) throws Exception {
+        return broker(store, name, port, new InMemoryConsumerOffsetStore());
+    }
+
+    private RemotingServer broker(DefaultMessageStore store, String name, int port,
+                                  InMemoryConsumerOffsetStore offsets) throws Exception {
         TopicManager manager = new TopicManager(store, new FileTopicMetadataStore(directory.newFolder(name).toPath()));
         manager.load(); manager.createTopic("orders", 2);
-        BrokerProcessor processor = new BrokerProcessor(store, new InMemoryConsumerOffsetStore(), manager);
+        BrokerProcessor processor = new BrokerProcessor(store, offsets, manager);
         return new RemotingServer(port, () -> new BrokerHandler(processor));
     }
     private static void register(RemotingClient client, String name, int port) throws Exception {

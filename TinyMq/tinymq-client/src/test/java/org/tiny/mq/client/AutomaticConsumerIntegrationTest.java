@@ -46,6 +46,7 @@ public class AutomaticConsumerIntegrationTest {
             sharedClient = new BrokerClient("127.0.0.1", server.getLocalPort(), 5000);
             sharedClient.start();
             producer = new Producer(sharedClient);
+            producer.connect();
         } catch (Exception e) {
             if (sharedClient != null) sharedClient.close();
             server.close();

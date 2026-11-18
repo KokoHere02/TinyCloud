@@ -8,7 +8,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.tiny.mq.client.internal.BrokerClient;
+import org.tiny.mq.client.internal.BrokerClientCache;
 import org.tiny.mq.client.listent.MessageListener;
+import org.tiny.mq.client.namesrv.NameServerClient;
+import org.tiny.mq.client.selector.MessageQueue;
 import org.tiny.mq.common.message.Message;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
@@ -29,27 +32,38 @@ public class Consumer implements AutoCloseable{
 	private final BrokerClient client;
 	private final boolean ownsClient;
 	private volatile State state = State.NEW;
+	private final NameServerClient nameServerClient;
+	private final BrokerClientCache brokerClients;
 
-
+	private record TopicSubscription(String topic, int maxCount, MessageListener listener) {}
+	private final List<TopicSubscription> topicSubscriptions = new ArrayList<>();
 	private final List<Subscription> subscriptions = new ArrayList<>();
 	private final ThreadLocal<Boolean> consumerThread =
 		ThreadLocal.withInitial(() -> false);
-
 
 	private final ExecutorService executor =
 		Executors.newVirtualThreadPerTaskExecutor();
 
 	/** 使用外部管理的连接；调用方负责启动和关闭该连接。 */
 	public Consumer(String group, BrokerClient client) {
-		this.group = group;
-		this.client = java.util.Objects.requireNonNull(client, "client");
-		this.ownsClient = false;
+		this(group, Objects.requireNonNull(client, "client"), false, null, 0);
 	}
 
 	public Consumer(String host, int port, String group, long timeoutMillis) {
+		this(group, new BrokerClient(host, port, timeoutMillis), true, null, 0);
+	}
+
+	private Consumer(String group, BrokerClient client, boolean ownsClient, NameServerClient nameServerClient, long timeoutMillis) {
 		this.group = group;
-		this.client = new BrokerClient(host, port, timeoutMillis);
-		this.ownsClient = true;
+		this.ownsClient = ownsClient;
+		this.nameServerClient = nameServerClient;
+		this.brokerClients = nameServerClient == null ? null : new BrokerClientCache(timeoutMillis);
+		this.client = client;
+	}
+
+	public static Consumer withNameServer(String host, int port, String group, long timeoutMillis) {
+		if (group == null || group.isBlank()) throw new IllegalArgumentException("group 不能为空");
+		return new Consumer(group, null, false, new NameServerClient(host, port, timeoutMillis), timeoutMillis);
 	}
 
 	public synchronized void connect() throws Exception {
@@ -57,22 +71,36 @@ public class Consumer implements AutoCloseable{
 			throw new IllegalStateException("Consumer 只能启动一次");
 		}
 
-		if (ownsClient) {
-			client.start();
-		}
-		state = State.STARTED;
-
-		for (Subscription subscription : subscriptions) {
-			executor.submit(() -> {
-				consumerThread.set(true);
-				try {
-					consume(subscription);
-				} finally {
-					consumerThread.remove();
+		try {
+			List<Runnable> tasks = new ArrayList<>();
+			if (nameServerClient != null) {
+				nameServerClient.connect();
+				for (TopicSubscription topic : topicSubscriptions) {
+					List<MessageQueue> queues = nameServerClient.getQueues(topic.topic());
+					if (queues.isEmpty()) throw new IllegalStateException("Topic 暂无可用队列：" + topic.topic());
+					for (MessageQueue queue : queues) {
+						Subscription subscription = new Subscription(queue.topic(), queue.queueId(), topic.maxCount(), topic.listener());
+						tasks.add(() -> consume(subscription, queue.brokerAddress()));
+					}
 				}
-			});
+			} else {
+				if (ownsClient) client.start();
+				for (Subscription subscription : subscriptions) {
+					tasks.add(() -> consume(subscription, null));
+				}
+			}
+			state = State.STARTED;
+			for (Runnable task : tasks) executor.submit(task);
+		} catch (Exception e) {
+			try { close(); } catch (Exception closeError) { e.addSuppressed(closeError); }
+			throw e;
 		}
+	}
 
+	private RemotingCommand request(String address, int code, Object body) throws Exception {
+		if (address != null) return brokerClients.request(address, code, body);
+		if (client == null) throw new IllegalStateException("按队列号操作需要直连 Broker");
+		return client.request(code, body);
 	}
 
 	public PullMessageResponse pull(
@@ -81,12 +109,16 @@ public class Consumer implements AutoCloseable{
 		long offset,
 		int maxCount
 	) throws Exception {
+		return pull(null, topic, queueId, offset, maxCount);
+	}
+
+	private PullMessageResponse pull(String address, String topic, int queueId, long offset, int maxCount) throws Exception {
 		PullMessageRequest request = new PullMessageRequest();
 		request.setOffset(offset);
 		request.setMaxCount(maxCount);
 		request.setTopic(topic);
 		request.setQueueId(queueId);
-		RemotingCommand response = client.request(RequestCode.PULL_MESSAGE, request);
+		RemotingCommand response = request(address, RequestCode.PULL_MESSAGE, request);
 		return JsonCodec.decode(response.getBody(), PullMessageResponse.class);
 	}
 
@@ -95,36 +127,57 @@ public class Consumer implements AutoCloseable{
 		int queueId,
 		long nextOffset
 	) throws Exception {
+		commitOffset(null, topic, queueId, nextOffset);
+	}
+
+	private void commitOffset(String address, String topic, int queueId, long nextOffset) throws Exception {
 		CommitConsumerOffsetRequest commitRequest = new CommitConsumerOffsetRequest();
 		commitRequest.setGroup(group);
 		commitRequest.setTopic(topic);
 		commitRequest.setQueueId(queueId);
 		commitRequest.setNextOffset(nextOffset);
-		client.request(RequestCode.COMMIT_CONSUMER_OFFSET, commitRequest);
+		request(address, RequestCode.COMMIT_CONSUMER_OFFSET, commitRequest);
 	}
 
 	public QueryConsumerOffsetResponse queryOffset(
 		String topic,
 		Integer queueId
 	) throws Exception {
+		return queryOffset(null, topic, queueId);
+	}
+
+	private QueryConsumerOffsetResponse queryOffset(String address, String topic, Integer queueId) throws Exception {
 		QueryConsumerOffsetRequest request = new QueryConsumerOffsetRequest(group, topic, queueId);
-		RemotingCommand response = client.request(RequestCode.QUERY_CONSUMER_OFFSET, request);
+		RemotingCommand response = request(address, RequestCode.QUERY_CONSUMER_OFFSET, request);
 		return JsonCodec.decode(response.getBody(), QueryConsumerOffsetResponse.class);
 	}
 
-	public synchronized void subscribe(String topic, int queueId, int maxCount, MessageListener listener) throws Exception {
-		if (state != State.NEW) {
-			throw new IllegalStateException("只能在启动前添加订阅");
+	/** 启动时消费该 Topic 的所有队列，同一监听器可能由多个队列并发调用。 */
+	public synchronized void subscribe(String topic, int maxCount, MessageListener listener) {
+		validateSubscription(topic, maxCount, listener);
+		if (nameServerClient == null) throw new IllegalStateException("按 Topic 订阅需要连接 NameServer");
+		if (topicSubscriptions.stream().anyMatch(sub -> sub.topic().equals(topic))) {
+			throw new IllegalArgumentException("不能重复订阅同一个 Topic：" + topic);
 		}
+		topicSubscriptions.add(new TopicSubscription(topic, maxCount, listener));
+	}
 
-		if (topic == null || topic.isBlank()) {
-			throw new IllegalArgumentException("topic 不能为空");
-		}
-
-		if (queueId < 0 || maxCount <= 0) {
-			throw new IllegalArgumentException("queueId 或 maxCount 不合法");
-		}
+	private void validateSubscription(String topic, int maxCount, MessageListener listener) {
+		if (state != State.NEW) throw new IllegalStateException("只能在启动前添加订阅");
+		if (topic == null || topic.isBlank()) throw new IllegalArgumentException("topic 不能为空");
+		if (maxCount <= 0) throw new IllegalArgumentException("maxCount 必须大于 0");
 		Objects.requireNonNull(listener, "listener");
+	}
+
+	public synchronized List<MessageQueue> getQueues(String topic) throws Exception {
+		if (state != State.STARTED || nameServerClient == null) throw new IllegalStateException("需要先连接 NameServer");
+		return nameServerClient.getQueues(topic);
+	}
+
+	public synchronized void subscribe(String topic, int queueId, int maxCount, MessageListener listener) throws Exception {
+		validateSubscription(topic, maxCount, listener);
+		if (client == null) throw new IllegalStateException("按队列号订阅需要直连 Broker");
+		if (queueId < 0) throw new IllegalArgumentException("queueId 不合法");
 		boolean duplicated = subscriptions.stream()
 			.anyMatch(subscription ->
 				subscription.topic().equals(topic)
@@ -141,7 +194,16 @@ public class Consumer implements AutoCloseable{
 		);
 	}
 
-	private void consume(Subscription subscription) {
+	private void consume(Subscription subscription, String address) {
+		consumerThread.set(true);
+		try {
+			consumeLoop(subscription, address);
+		} finally {
+			consumerThread.remove();
+		}
+	}
+
+	private void consumeLoop(Subscription subscription, String address) {
 		String topic = subscription.topic();
 		int queueId = subscription.queueId();
 
@@ -149,9 +211,9 @@ public class Consumer implements AutoCloseable{
 			&& !Thread.currentThread().isInterrupted()) {
 			// 拉取、处理、提交位点
 			try {
-				long offset = queryOffset(topic, queueId).getNextOffset();
+				long offset = queryOffset(address, topic, queueId).getNextOffset();
 				PullMessageResponse response = pull(
-					topic,
+					address, topic,
 					queueId,
 					offset,
 					subscription.maxCount()
@@ -171,7 +233,7 @@ public class Consumer implements AutoCloseable{
 					subscription.listener().onMessage(message);
 
 					// 成功后提交下一条消息的 offset。
-					commitOffset(topic, queueId, offset + 1);
+					commitOffset(address, topic, queueId, offset + 1);
 					offset++;
 				}
 
@@ -207,14 +269,12 @@ public class Consumer implements AutoCloseable{
 			}
 			state = State.CLOSED;
 		}
-		executor.shutdownNow();
-		try {
+		try (BrokerClient direct = ownsClient ? client : null;
+		     NameServerClient namesrv = nameServerClient;
+		     BrokerClientCache brokers = brokerClients) {
+			executor.shutdownNow();
 			if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
 				throw new IllegalStateException("消费任务未能及时退出");
-			}
-		} finally {
-			if (ownsClient) {
-				client.close();
 			}
 		}
 	}

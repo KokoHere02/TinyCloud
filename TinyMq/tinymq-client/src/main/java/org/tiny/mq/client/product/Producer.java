@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 import org.tiny.mq.client.internal.BrokerClient;
 import org.tiny.mq.client.namesrv.NameServerClient;
 import org.tiny.mq.client.selector.MessageQueue;
@@ -18,6 +19,7 @@ import org.tiny.mq.common.protocol.request.SendMessageRequest;
 import org.tiny.mq.common.protocol.response.BrokerRouteInfo;
 import org.tiny.mq.common.protocol.response.SendMessageResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
+import org.tiny.mq.remoting.transport.RemotingConnectionException;
 
 public class Producer implements AutoCloseable {
     private final BrokerClient brokerClient;
@@ -72,7 +74,15 @@ public class Producer implements AutoCloseable {
     public synchronized long send(String topic, byte[] body) throws Exception {
         requireConnected();
         MessageQueue queue = queueSelector.select(topic, getQueues(topic));
-        return sendMessage(getBrokerClient(queue.brokerAddress()), topic, queue.queueId(), body);
+        String address = queue.brokerAddress();
+        BrokerClient client = getBrokerClient(address);
+        try {
+            return sendMessage(client, topic, queue.queueId(), body);
+        } catch (RemotingConnectionException | TimeoutException e) {
+            brokerClients.remove(address);
+            try { client.close(); } catch (Exception closeError) { e.addSuppressed(closeError); }
+            throw e;
+        }
     }
 
     private long sendMessage(BrokerClient client, String topic, int queueId, byte[] body) throws Exception {

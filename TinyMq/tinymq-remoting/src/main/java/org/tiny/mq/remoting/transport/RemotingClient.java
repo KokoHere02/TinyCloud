@@ -100,8 +100,11 @@ public class RemotingClient {
 		try {
 			String requestJson = new String(encoded, StandardCharsets.UTF_8);
 			synchronized (lifecycleLock) {
-				if (state != State.STARTED || channel == null || !channel.isActive()) {
+				if (channel == null) {
 					throw new IllegalStateException("客户端尚未连接或连接已关闭");
+				}
+				if (state != State.STARTED || !channel.isActive()) {
+					throw new RemotingConnectionException("与服务端的连接已断开", null);
 				}
 				if (channel.eventLoop().inEventLoop()) {
 					throw new IllegalStateException("不能在 Netty I/O 线程中同步等待响应");
@@ -121,7 +124,7 @@ public class RemotingClient {
 			Thread.currentThread().interrupt();
 			throw e;
 		} catch (ExecutionException e) {
-			throw new IOException("请求发送或接收失败", e.getCause());
+			throw new RemotingConnectionException("请求发送或接收失败", e.getCause());
 		} catch (TimeoutException e) {
 			throw new TimeoutException("请求超时，requestId=" + requestId);
 		} finally {
@@ -200,7 +203,7 @@ public class RemotingClient {
 		public void channelInactive(ChannelHandlerContext ctx) throws Exception {
 			synchronized (lifecycleLock) {
 				state = State.CLOSED;
-				failPending(new IOException("与 Broker 的连接已断开"));
+				failPending(new IOException("与服务端的连接已断开"));
 			}
 			super.channelInactive(ctx);
 		}

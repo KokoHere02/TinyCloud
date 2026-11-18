@@ -1,12 +1,18 @@
 package org.tiny.mq.client.namesrv;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.TimeoutException;
 
+import org.tiny.mq.client.selector.MessageQueue;
+import org.tiny.mq.common.protocol.ProtocolLimits;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.ResponseCode;
 import org.tiny.mq.common.protocol.request.QueryTopicRouteRequest;
+import org.tiny.mq.common.protocol.response.BrokerRouteInfo;
 import org.tiny.mq.common.protocol.response.QueryTopicRouteResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
 import org.tiny.mq.remoting.transport.RemotingClient;
@@ -106,6 +112,22 @@ public class NameServerClient implements AutoCloseable {
 			throw new IOException("NameServer 路由响应不完整");
 		}
 		return route;
+	}
+
+	public List<MessageQueue> getQueues(String topic) throws Exception {
+		List<MessageQueue> queues = new ArrayList<>();
+		for (BrokerRouteInfo broker : queryTopicRoute(topic).getBrokers()) {
+			if (broker == null || broker.getBrokerName() == null || broker.getBrokerName().isBlank()
+				|| broker.getBrokerAddress() == null || broker.getBrokerAddress().isBlank()
+				|| broker.getQueueCount() <= 0 || broker.getQueueCount() > ProtocolLimits.MAX_QUEUE_COUNT) {
+				throw new IllegalStateException("NameServer 返回了不合法的 Broker 路由");
+			}
+			for (int queueId = 0; queueId < broker.getQueueCount(); queueId++) {
+				queues.add(new MessageQueue(topic, broker.getBrokerName(), broker.getBrokerAddress(), queueId));
+			}
+		}
+		queues.sort(Comparator.comparing(MessageQueue::brokerName).thenComparingInt(MessageQueue::queueId));
+		return List.copyOf(queues);
 	}
 
 	@Override

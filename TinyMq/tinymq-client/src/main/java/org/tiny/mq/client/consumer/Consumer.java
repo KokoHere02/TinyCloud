@@ -3,9 +3,12 @@ package org.tiny.mq.client.consumer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.tiny.mq.client.internal.BrokerClient;
 import org.tiny.mq.client.internal.BrokerClientCache;
@@ -34,6 +37,10 @@ public class Consumer implements AutoCloseable{
 	private volatile State state = State.NEW;
 	private final NameServerClient nameServerClient;
 	private final BrokerClientCache brokerClients;
+	private static final Logger LOGGER = Logger.getLogger(Consumer.class.getName());
+	private static final long HEARTBEAT_INTERVAL_SECONDS = 10;
+	private final String consumerId = UUID.randomUUID().toString();
+	private List<String> registeredTopics;
 
 	private record TopicSubscription(String topic, int maxCount, MessageListener listener) {}
 	private final List<TopicSubscription> topicSubscriptions = new ArrayList<>();
@@ -53,7 +60,13 @@ public class Consumer implements AutoCloseable{
 		this(group, new BrokerClient(host, port, timeoutMillis), true, null, 0);
 	}
 
-	private Consumer(String group, BrokerClient client, boolean ownsClient, NameServerClient nameServerClient, long timeoutMillis) {
+	private Consumer(
+		String group,
+		BrokerClient client,
+		boolean ownsClient,
+		NameServerClient nameServerClient,
+		long timeoutMillis
+	) {
 		this.group = group;
 		this.ownsClient = ownsClient;
 		this.nameServerClient = nameServerClient;
@@ -83,6 +96,9 @@ public class Consumer implements AutoCloseable{
 						tasks.add(() -> consume(subscription, queue.brokerAddress()));
 					}
 				}
+				registeredTopics = topicSubscriptions.stream().map(TopicSubscription::topic).toList();
+				nameServerClient.registerConsumer(group, consumerId, registeredTopics);
+				tasks.add(this::maintainRegistration);
 			} else {
 				if (ownsClient) client.start();
 				for (Subscription subscription : subscriptions) {
@@ -94,6 +110,23 @@ public class Consumer implements AutoCloseable{
 		} catch (Exception e) {
 			try { close(); } catch (Exception closeError) { e.addSuppressed(closeError); }
 			throw e;
+		}
+	}
+
+	private void maintainRegistration() {
+		while (state == State.STARTED) {
+			try {
+				TimeUnit.SECONDS.sleep(HEARTBEAT_INTERVAL_SECONDS);
+				if (state != State.STARTED) return;
+				if (!nameServerClient.heartbeat(group, consumerId) && state == State.STARTED) {
+					nameServerClient.registerConsumer(group, consumerId, registeredTopics);
+				}
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return;
+			} catch (Exception e) {
+				if (state == State.STARTED) LOGGER.log(Level.WARNING, "维护 Consumer 注册失败，下次心跳时重试", e);
+			}
 		}
 	}
 
@@ -275,6 +308,11 @@ public class Consumer implements AutoCloseable{
 			executor.shutdownNow();
 			if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
 				throw new IllegalStateException("消费任务未能及时退出");
+			}
+			if (registeredTopics != null) {
+				try { nameServerClient.unregisterConsumer(group, consumerId); }
+				catch (InterruptedException e) { Thread.currentThread().interrupt(); throw e; }
+				catch (Exception e) { LOGGER.log(Level.WARNING, "Consumer 注销失败，注册记录将超时过期", e); }
 			}
 		}
 	}

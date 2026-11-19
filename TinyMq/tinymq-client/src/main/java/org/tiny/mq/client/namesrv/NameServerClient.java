@@ -11,8 +11,13 @@ import org.tiny.mq.common.protocol.ProtocolLimits;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.ResponseCode;
+import org.tiny.mq.common.protocol.request.ConsumerHeartbeatRequest;
+import org.tiny.mq.common.protocol.request.QueryConsumerIdsRequest;
+import org.tiny.mq.common.protocol.request.RegisterConsumerRequest;
+import org.tiny.mq.common.protocol.request.UnregisterConsumerRequest;
 import org.tiny.mq.common.protocol.request.QueryTopicRouteRequest;
 import org.tiny.mq.common.protocol.response.BrokerRouteInfo;
+import org.tiny.mq.common.protocol.response.QueryConsumerIdsResponse;
 import org.tiny.mq.common.protocol.response.QueryTopicRouteResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
 import org.tiny.mq.remoting.transport.RemotingClient;
@@ -55,6 +60,18 @@ public class NameServerClient implements AutoCloseable {
 		state = State.STARTED;
 	}
 
+	public List<String> queryConsumerIds(String group, String topic) throws Exception {
+		QueryConsumerIdsRequest request = new QueryConsumerIdsRequest(group, topic);
+		RemotingCommand response = invoke(RequestCode.QUERY_CONSUMER_IDS, request);
+		requireSuccess(response);
+		if (response.getBody() == null || response.getBody().length == 0)
+			throw new IOException("NameServer 消费者列表响应为空");
+		QueryConsumerIdsResponse result = JsonCodec.decode(response.getBody(), QueryConsumerIdsResponse.class);
+		if (result == null || result.consumerIds() == null)
+			throw new IOException("NameServer 响应缺少 consumerIds");
+		return List.copyOf(result.consumerIds());
+	}
+
 	private RemotingClient getOrOpenConnection() throws Exception {
 		if (remotingClient == null) {
 			RemotingClient client = new RemotingClient(host, port);
@@ -64,13 +81,23 @@ public class NameServerClient implements AutoCloseable {
 		return remotingClient;
 	}
 
-	public QueryTopicRouteResponse queryTopicRoute(String topic) throws Exception {
-		if (topic == null || topic.isBlank()) {
-			throw new IllegalArgumentException("topic 不能为空");
-		}
-		QueryTopicRouteRequest request = new QueryTopicRouteRequest();
-		request.setTopic(topic);
+	public void registerConsumer(String group, String consumerId, List<String> topics) throws Exception {
+		requireSuccess(invoke(RequestCode.REGISTER_CONSUMER, new RegisterConsumerRequest(group, consumerId, topics)));
+	}
 
+	/** false 表示 NameServer 已丢失该成员的注册信息。 */
+	public boolean heartbeat(String group, String consumerId) throws Exception {
+		RemotingCommand response = invoke(RequestCode.CONSUMER_HEARTBEAT, new ConsumerHeartbeatRequest(group, consumerId));
+		if (response.getCode() == ResponseCode.CONSUMER_NOT_REGISTERED) return false;
+		requireSuccess(response);
+		return true;
+	}
+
+	public void unregisterConsumer(String group, String consumerId) throws Exception {
+		requireSuccess(invoke(RequestCode.UNREGISTER_CONSUMER, new UnregisterConsumerRequest(group, consumerId)));
+	}
+
+	private RemotingCommand invoke(int code, Object request) throws Exception {
 		RemotingClient client;
 		synchronized (this) {
 			if (state != State.STARTED) throw new IllegalStateException("NameServer 客户端未连接或已关闭");
@@ -78,7 +105,7 @@ public class NameServerClient implements AutoCloseable {
 		}
 		RemotingCommand response;
 		try {
-			response = client.invokeSync(RequestCode.QUERY_TOPIC_ROUTE, JsonCodec.encode(request), timeoutMillis);
+			response = client.invokeSync(code, JsonCodec.encode(request), timeoutMillis);
 		} catch (RemotingConnectionException | TimeoutException e) {
 			synchronized (this) {
 				if (remotingClient == client) {
@@ -93,12 +120,25 @@ public class NameServerClient implements AutoCloseable {
 			throw new IOException("NameServer 响应缺少状态码");
 		}
 
-		if (response.getCode() != ResponseCode.SUCCESS) {
-			throw new IOException(
-				"查询 Topic 路由失败，响应码：" + response.getCode()
-			);
-		}
+		return response;
+	}
 
+	private static void requireSuccess(RemotingCommand response) throws IOException {
+		if (response.getCode() == ResponseCode.SUCCESS) return;
+		String detail = "NameServer 请求失败";
+		if (response.getBody() != null && response.getBody().length > 0) {
+			try { detail = JsonCodec.decode(response.getBody(), String.class); }
+			catch (IOException | RuntimeException ignored) { /* 保留响应码 */ }
+		}
+		throw new IOException("[code=" + response.getCode() + "] " + detail);
+	}
+
+	public QueryTopicRouteResponse queryTopicRoute(String topic) throws Exception {
+		if (topic == null || topic.isBlank()) throw new IllegalArgumentException("topic 不能为空");
+		QueryTopicRouteRequest request = new QueryTopicRouteRequest();
+		request.setTopic(topic);
+		RemotingCommand response = invoke(RequestCode.QUERY_TOPIC_ROUTE, request);
+		requireSuccess(response);
 		if (response.getBody() == null || response.getBody().length == 0) {
 			throw new IOException("NameServer 路由响应为空");
 		}

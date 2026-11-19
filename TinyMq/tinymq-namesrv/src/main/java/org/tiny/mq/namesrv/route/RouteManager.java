@@ -3,6 +3,8 @@ package org.tiny.mq.namesrv.route;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +23,13 @@ import org.tiny.mq.namesrv.config.NameServerConfig;
 public class RouteManager {
 
 	private final Map<String, BrokerRegistration> brokers = new HashMap<>();
+	private record ConsumerKey(String group, String consumerId) {
+		ConsumerKey {
+			if (group == null || group.isBlank() || consumerId == null || consumerId.isBlank())
+				throw new IllegalArgumentException("group 和 consumerId 不能为空");
+		}
+	}
+	private final Map<ConsumerKey, ConsumerRegistration> consumers = new HashMap<>();
 
 	private final NameServerConfig nameServerConfig;
 	private final LongSupplier clock;
@@ -54,7 +63,7 @@ public class RouteManager {
 		}
 		BrokerRegistration existing = brokers.get(brokerName);
 		long now = clock.getAsLong();
-		if (existing != null && isExpired(existing, now)) {
+		if (existing != null && isExpired(existing.lastHeartbeatTime(), now)) {
 			brokers.remove(brokerName);
 			existing = null;
 		}
@@ -102,7 +111,7 @@ public class RouteManager {
 		validateIdentity(brokerName, brokerInstanceId);
 		BrokerRegistration existing = brokers.get(brokerName);
 		long now = clock.getAsLong();
-		if (existing == null || isExpired(existing, now)) {
+		if (existing == null || isExpired(existing.lastHeartbeatTime(), now)) {
 			brokers.remove(brokerName);
 			throw new BrokerNotRegisteredException("Broker 尚未注册或已过期");
 		}
@@ -120,6 +129,56 @@ public class RouteManager {
 		);
 
 		brokers.put(brokerName, updated);
+	}
+
+	public synchronized void registerConsumer(String group, String consumerId, List<String> topics) {
+		ConsumerKey key = new ConsumerKey(group, consumerId);
+		if (topics == null) throw new IllegalArgumentException("topics 不能为空");
+		Set<String> snapshot = new HashSet<>();
+		for (String topic : topics) {
+			if (topic == null || topic.isBlank()) throw new IllegalArgumentException("topic 不能为空");
+			if (!snapshot.add(topic)) throw new IllegalArgumentException("topic 重复：" + topic);
+		}
+		consumers.put(key, new ConsumerRegistration(Set.copyOf(snapshot), clock.getAsLong()));
+	}
+
+	/** 返回 false 表示成员未注册或已过期，需要重新提交订阅。 */
+	public synchronized boolean consumerHeartbeat(String group, String consumerId) {
+		ConsumerKey key = new ConsumerKey(group, consumerId);
+		ConsumerRegistration member = consumers.get(key);
+		long now = clock.getAsLong();
+		if (member == null || isConsumerExpired(member, now)) {
+			consumers.remove(key);
+			return false;
+		}
+		consumers.put(key, new ConsumerRegistration(member.topics(), now));
+		return true;
+	}
+
+	public synchronized void unregisterConsumer(String group, String consumerId) {
+		consumers.remove(new ConsumerKey(group, consumerId));
+	}
+
+	public synchronized List<String> queryConsumerIds(String group, String topic) {
+		if (group == null || group.isBlank()) throw new IllegalArgumentException("group 不能为空");
+		if (topic == null || topic.isBlank()) throw new IllegalArgumentException("topic 不能为空");
+		long now = clock.getAsLong();
+		return consumers.entrySet().stream()
+			.filter(entry -> entry.getKey().group().equals(group))
+			.filter(entry -> entry.getValue().topics().contains(topic))
+			.filter(entry -> !isConsumerExpired(entry.getValue(), now))
+			.map(entry -> entry.getKey().consumerId())
+			.sorted()
+			.toList();
+	}
+
+	public synchronized void removeExpiredConsumers() {
+		long now = clock.getAsLong();
+		consumers.values().removeIf(member -> isConsumerExpired(member, now));
+	}
+
+	private boolean isConsumerExpired(ConsumerRegistration member, long now) {
+		return now - member.lastHeartbeatTime() >= TimeUnit.MILLISECONDS.toNanos(nameServerConfig.getConsumerHeartbeatTimeoutMillis());
 	}
 
 	public synchronized void unregisterBroker(
@@ -140,7 +199,7 @@ public class RouteManager {
 		List<BrokerRouteInfo> result = new ArrayList<>();
 		long now = clock.getAsLong();
 		for (Map.Entry<String, BrokerRegistration> broker : brokers.entrySet()) {
-			if (isExpired(broker.getValue(), now)) continue;
+			if (isExpired(broker.getValue().lastHeartbeatTime(), now)) continue;
 			Map<String, Integer> map = broker.getValue().topicQueueCounts();
 			Integer queueCount = map.get(topic);
 			if (queueCount != null) {
@@ -152,12 +211,12 @@ public class RouteManager {
 
 	public synchronized void removeExpiredBrokers() {
 		long now = clock.getAsLong();
-		brokers.values().removeIf(broker -> isExpired(broker, now));
+		brokers.values().removeIf(broker -> isExpired(broker.lastHeartbeatTime(), now));
 	}
 
-	private boolean isExpired(BrokerRegistration registration, long now) {
+	private boolean isExpired(long lastHeartbeatTime, long now) {
 		long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(nameServerConfig.getBrokerHeartbeatTimeoutMillis());
-		return now - registration.lastHeartbeatTime() >= timeoutNanos;
+		return now - lastHeartbeatTime >= timeoutNanos;
 	}
 
 	private static void validateIdentity(String name, String instanceId) {

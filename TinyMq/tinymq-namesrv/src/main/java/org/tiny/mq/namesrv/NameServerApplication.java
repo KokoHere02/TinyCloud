@@ -45,8 +45,10 @@ public class NameServerApplication implements AutoCloseable {
             server.start();
             long interval = config.getScanIntervalMillis();
             scanner.scheduleWithFixedDelay(() -> {
-                try { routeManager.removeExpiredBrokers(); }
-                catch (RuntimeException e) { LOGGER.log(Level.SEVERE, "清理过期 Broker 失败", e); }
+                try {
+                    routeManager.removeExpiredBrokers();
+                    routeManager.removeExpiredConsumers();
+                } catch (RuntimeException e) { LOGGER.log(Level.SEVERE, "清理过期注册记录失败", e); }
             }, interval, interval, TimeUnit.MILLISECONDS);
             started = true;
         } catch (Exception e) {

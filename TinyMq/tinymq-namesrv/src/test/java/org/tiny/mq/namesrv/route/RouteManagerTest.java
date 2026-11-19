@@ -10,6 +10,51 @@ import org.tiny.mq.namesrv.config.NameServerConfig;
 import static org.junit.Assert.*;
 
 public class RouteManagerTest {
+    @Test public void listsOnlyLiveSubscribersOfTheRequestedGroupAndTopic() {
+        AtomicLong time = new AtomicLong();
+        NameServerConfig config = new NameServerConfig();
+        config.setConsumerHeartbeatTimeoutMillis(1000);
+        RouteManager routes = new RouteManager(config, time::get);
+        routes.registerConsumer("g", "z", List.of("orders", "payments"));
+        routes.registerConsumer("g", "a", List.of("orders"));
+        routes.registerConsumer("other", "b", List.of("orders"));
+        routes.registerConsumer("g", "c", List.of("payments"));
+        assertEquals(List.of("a", "z"), routes.queryConsumerIds("g", "orders"));
+        time.set(TimeUnit.MILLISECONDS.toNanos(999));
+        assertTrue(routes.consumerHeartbeat("g", "a"));
+        assertEquals(List.of("a", "z"), routes.queryConsumerIds("g", "orders"));
+        time.set(TimeUnit.MILLISECONDS.toNanos(1000));
+        assertEquals(List.of("a"), routes.queryConsumerIds("g", "orders"));
+        routes.registerConsumer("g", "a", List.of("payments"));
+        assertTrue(routes.queryConsumerIds("g", "orders").isEmpty());
+        assertEquals(List.of("a"), routes.queryConsumerIds("g", "payments"));
+        routes.unregisterConsumer("g", "a");
+        assertTrue(routes.queryConsumerIds("g", "payments").isEmpty());
+    }
+
+    @Test public void consumerHeartbeatsRefreshOnlyRegisteredGroupMembers() {
+        AtomicLong time = new AtomicLong();
+        NameServerConfig config = new NameServerConfig();
+        config.setConsumerHeartbeatTimeoutMillis(1000);
+        RouteManager routes = new RouteManager(config, time::get);
+        assertFalse(routes.consumerHeartbeat("a", "same-id"));
+        routes.registerConsumer("a", "same-id", List.of("orders"));
+        routes.registerConsumer("b", "same-id", List.of("orders", "payments"));
+        assertThrows(IllegalArgumentException.class, () -> routes.registerConsumer("b", "same-id", List.of(" ")));
+        time.addAndGet(TimeUnit.MILLISECONDS.toNanos(999));
+        assertTrue(routes.consumerHeartbeat("b", "same-id"));
+        time.addAndGet(TimeUnit.MILLISECONDS.toNanos(1));
+        assertFalse(routes.consumerHeartbeat("a", "same-id"));
+        assertTrue(routes.consumerHeartbeat("b", "same-id"));
+        routes.registerConsumer("a", "same-id", List.of("orders"));
+        routes.unregisterConsumer("b", "same-id");
+        assertFalse(routes.consumerHeartbeat("b", "same-id"));
+        assertTrue(routes.consumerHeartbeat("a", "same-id"));
+        time.addAndGet(TimeUnit.SECONDS.toNanos(1));
+        routes.removeExpiredConsumers();
+        assertFalse(routes.consumerHeartbeat("a", "same-id"));
+    }
+
     private RegisterBrokerRequest registration(String id) {
         RegisterBrokerRequest request = new RegisterBrokerRequest();
         request.setBrokerName("broker"); request.setBrokerInstanceId(id);

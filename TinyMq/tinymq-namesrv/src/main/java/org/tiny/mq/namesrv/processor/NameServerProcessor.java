@@ -7,10 +7,15 @@ import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.ResponseCode;
 import org.tiny.mq.common.protocol.request.BrokerHeartbeatRequest;
+import org.tiny.mq.common.protocol.request.ConsumerHeartbeatRequest;
+import org.tiny.mq.common.protocol.request.QueryConsumerIdsRequest;
+import org.tiny.mq.common.protocol.request.RegisterConsumerRequest;
+import org.tiny.mq.common.protocol.request.UnregisterConsumerRequest;
 import org.tiny.mq.common.protocol.request.QueryTopicRouteRequest;
 import org.tiny.mq.common.protocol.request.RegisterBrokerRequest;
 import org.tiny.mq.common.protocol.request.UnRegisterBrokerRequest;
 import org.tiny.mq.common.protocol.response.BrokerRouteInfo;
+import org.tiny.mq.common.protocol.response.QueryConsumerIdsResponse;
 import org.tiny.mq.common.protocol.response.QueryTopicRouteResponse;
 import org.tiny.mq.namesrv.route.RouteManager;
 import org.tiny.mq.namesrv.route.BrokerInstanceConflictException;
@@ -44,6 +49,10 @@ public class NameServerProcessor {
 
 				case RequestCode.QUERY_TOPIC_ROUTE ->
 					queryTopicRoute(request);
+				case RequestCode.REGISTER_CONSUMER -> registerConsumer(request);
+				case RequestCode.CONSUMER_HEARTBEAT -> consumerHeartbeat(request);
+				case RequestCode.UNREGISTER_CONSUMER -> unregisterConsumer(request);
+				case RequestCode.QUERY_CONSUMER_IDS -> queryConsumerIds(request);
 				default ->
 					error(request, ResponseCode.INVALID_REQUEST, "未知请求类型");
 			};
@@ -57,6 +66,31 @@ public class NameServerProcessor {
 			return error(request, ResponseCode.SYSTEM_ERROR, e.getMessage());
 		}
 
+	}
+
+	private RemotingCommand registerConsumer(RemotingCommand request) {
+		RegisterConsumerRequest data = decodeBody(request, RegisterConsumerRequest.class);
+		routeManager.registerConsumer(data.group(), data.consumerId(), data.topics());
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), null);
+	}
+
+	private RemotingCommand consumerHeartbeat(RemotingCommand request) {
+		ConsumerHeartbeatRequest data = decodeBody(request, ConsumerHeartbeatRequest.class);
+		if (!routeManager.consumerHeartbeat(data.group(), data.consumerId()))
+			return error(request, ResponseCode.CONSUMER_NOT_REGISTERED, "Consumer 尚未注册或已过期");
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), null);
+	}
+
+	private RemotingCommand unregisterConsumer(RemotingCommand request) {
+		UnregisterConsumerRequest data = decodeBody(request, UnregisterConsumerRequest.class);
+		routeManager.unregisterConsumer(data.group(), data.consumerId());
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), null);
+	}
+
+	private RemotingCommand queryConsumerIds(RemotingCommand request) {
+		QueryConsumerIdsRequest data = decodeBody(request, QueryConsumerIdsRequest.class);
+		List<String> ids = routeManager.queryConsumerIds(data.group(), data.topic());
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), JsonCodec.encode(new QueryConsumerIdsResponse(ids)));
 	}
 
 	private RemotingCommand queryTopicRoute(RemotingCommand request) {
@@ -103,6 +137,5 @@ public class NameServerProcessor {
 		byte[] encode = JsonCodec.encode(message);
 		return new RemotingCommand(code, request.getRequestId(), encode);
 	}
-
 
 }

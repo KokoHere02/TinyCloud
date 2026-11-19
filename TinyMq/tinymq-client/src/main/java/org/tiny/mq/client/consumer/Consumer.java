@@ -41,6 +41,7 @@ public class Consumer implements AutoCloseable{
 	private static final long HEARTBEAT_INTERVAL_SECONDS = 10;
 	private final String consumerId = UUID.randomUUID().toString();
 	private List<String> registeredTopics;
+	private final QueueAllocator queueAllocator = new QueueAllocator();
 
 	private record TopicSubscription(String topic, int maxCount, MessageListener listener) {}
 	private final List<TopicSubscription> topicSubscriptions = new ArrayList<>();
@@ -88,16 +89,18 @@ public class Consumer implements AutoCloseable{
 			List<Runnable> tasks = new ArrayList<>();
 			if (nameServerClient != null) {
 				nameServerClient.connect();
+				registeredTopics = topicSubscriptions.stream().map(TopicSubscription::topic).toList();
+				nameServerClient.registerConsumer(group, consumerId, registeredTopics);
 				for (TopicSubscription topic : topicSubscriptions) {
 					List<MessageQueue> queues = nameServerClient.getQueues(topic.topic());
 					if (queues.isEmpty()) throw new IllegalStateException("Topic 暂无可用队列：" + topic.topic());
-					for (MessageQueue queue : queues) {
+					List<String> members = nameServerClient.queryConsumerIds(group, topic.topic());
+					List<MessageQueue> assigned = queueAllocator.allocate(queues, members, consumerId);
+					for (MessageQueue queue : assigned) {
 						Subscription subscription = new Subscription(queue.topic(), queue.queueId(), topic.maxCount(), topic.listener());
 						tasks.add(() -> consume(subscription, queue.brokerAddress()));
 					}
 				}
-				registeredTopics = topicSubscriptions.stream().map(TopicSubscription::topic).toList();
-				nameServerClient.registerConsumer(group, consumerId, registeredTopics);
 				tasks.add(this::maintainRegistration);
 			} else {
 				if (ownsClient) client.start();
@@ -185,7 +188,7 @@ public class Consumer implements AutoCloseable{
 		return JsonCodec.decode(response.getBody(), QueryConsumerOffsetResponse.class);
 	}
 
-	/** 启动时消费该 Topic 的所有队列，同一监听器可能由多个队列并发调用。 */
+	/** 启动时消费该 Topic 分给本实例的队列，同一监听器可能由多个队列并发调用。 */
 	public synchronized void subscribe(String topic, int maxCount, MessageListener listener) {
 		validateSubscription(topic, maxCount, listener);
 		if (nameServerClient == null) throw new IllegalStateException("按 Topic 订阅需要连接 NameServer");

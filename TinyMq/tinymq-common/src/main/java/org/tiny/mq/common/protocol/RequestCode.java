@@ -17,5 +17,10 @@ public final  class RequestCode {
 	public static final int UNREGISTER_BROKER = 8;
 	public static final int QUERY_TOPIC_ROUTE = 9;
 
+	public static final int CONSUMER_HEARTBEAT = 10;
+	public static final int REGISTER_CONSUMER = 11;
+	public static final int UNREGISTER_CONSUMER = 12;
+	public static final int QUERY_CONSUMER_IDS = 13;
+
 
 }

@@ -15,5 +15,6 @@ public final class ResponseCode {
 	public static final int SYSTEM_ERROR = 25;
 	public static final int BROKER_NOT_REGISTERED = 26;
 	public static final int BROKER_INSTANCE_CONFLICT = 27;
+	public static final int CONSUMER_NOT_REGISTERED = 28;
 
 }

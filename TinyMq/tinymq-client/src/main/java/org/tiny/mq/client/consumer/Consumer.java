@@ -1,7 +1,9 @@
 package org.tiny.mq.client.consumer;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -42,6 +44,7 @@ public class Consumer implements AutoCloseable{
 	private final String consumerId = UUID.randomUUID().toString();
 	private List<String> registeredTopics;
 	private final QueueAllocator queueAllocator = new QueueAllocator();
+	private final Map<MessageQueue, QueueTask> runningQueues = new HashMap<>();
 
 	private record TopicSubscription(String topic, int maxCount, MessageListener listener) {}
 	private final List<TopicSubscription> topicSubscriptions = new ArrayList<>();
@@ -124,6 +127,7 @@ public class Consumer implements AutoCloseable{
 				if (!nameServerClient.heartbeat(group, consumerId) && state == State.STARTED) {
 					nameServerClient.registerConsumer(group, consumerId, registeredTopics);
 				}
+				refreshAssignments();
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				return;
@@ -236,6 +240,39 @@ public class Consumer implements AutoCloseable{
 			consumeLoop(new QueueTask(subscription, address));
 		} finally {
 			consumerThread.remove();
+		}
+	}
+
+	private synchronized  void refreshAssignments() throws Exception{
+		if (state != State.STARTED) return;
+
+		Map<MessageQueue, TopicSubscription> desired = new HashMap<>();
+		for (TopicSubscription topicSubscription : topicSubscriptions) {
+			List<MessageQueue> queues = nameServerClient.getQueues(topicSubscription.topic);
+			if (queues.isEmpty()) throw new IllegalStateException("Topic 暂无可用队列：" + topicSubscription.topic());
+			List<String> members = nameServerClient.queryConsumerIds(group, topicSubscription.topic());
+			for (MessageQueue queue : queueAllocator.allocate(queues, members, consumerId)) {
+				desired.put(queue, topicSubscription);
+			}
+		}
+		runningQueues.values().removeIf(task -> task.finished);
+		runningQueues.forEach((queue, task) -> {
+			if (!desired.containsKey(queue)) {
+				task.requestStop();
+			}
+		});
+
+		for (var entry : desired.entrySet()) {
+			MessageQueue queue = entry.getKey();
+			if (runningQueues.containsKey(queue)) continue;
+
+			TopicSubscription sub = entry.getValue();
+			Subscription subscription = new Subscription(
+				queue.topic(), queue.queueId(), sub.maxCount(), sub.listener()
+			);
+			QueueTask task = new QueueTask(subscription, queue.brokerAddress());
+			executor.execute(task);
+			runningQueues.put(queue, task);
 		}
 	}
 

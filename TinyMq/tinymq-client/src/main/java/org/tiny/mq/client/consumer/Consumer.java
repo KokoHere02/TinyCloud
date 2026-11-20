@@ -233,18 +233,21 @@ public class Consumer implements AutoCloseable{
 	private void consume(Subscription subscription, String address) {
 		consumerThread.set(true);
 		try {
-			consumeLoop(subscription, address);
+			consumeLoop(new QueueTask(subscription, address));
 		} finally {
 			consumerThread.remove();
 		}
 	}
 
-	private void consumeLoop(Subscription subscription, String address) {
+	private void consumeLoop(QueueTask task) {
+		Subscription subscription = task.subscription;
+		String address = task.address;
 		String topic = subscription.topic();
 		int queueId = subscription.queueId();
 
+
 		while (state == State.STARTED
-			&& !Thread.currentThread().isInterrupted()) {
+			&& !Thread.currentThread().isInterrupted() && !task.stopRequested) {
 			// 拉取、处理、提交位点
 			try {
 				long offset = queryOffset(address, topic, queueId).getNextOffset();
@@ -261,7 +264,7 @@ public class Consumer implements AutoCloseable{
 				}
 
 				for (Message message : response.getMessages()) {
-					if (state != State.STARTED || Thread.currentThread().isInterrupted()) {
+					if (task.stopRequested || state != State.STARTED || Thread.currentThread().isInterrupted()) {
 						return;
 					}
 
@@ -324,6 +327,36 @@ public class Consumer implements AutoCloseable{
 		NEW,       // 尚未启动，可以订阅
 		STARTED,   // 正在消费
 		CLOSED     // 已关闭，不能再次启动
+	}
+
+	private final class QueueTask implements Runnable {
+		private final Subscription subscription;
+		private final String address;
+
+		private volatile boolean stopRequested;
+		private volatile boolean finished;
+
+		QueueTask(Subscription subscription, String address) {
+			this.subscription = subscription;
+			this.address = address;
+		}
+
+		void requestStop() {
+			stopRequested = true;
+		}
+
+		@Override
+		public void run() {
+			consumerThread.set(true);
+			try {
+				consumeLoop(this);
+			} finally {
+				consumerThread.remove();
+				finished = true;
+			}
+
+		}
+
 	}
 
 }

@@ -249,7 +249,6 @@ public class Consumer implements AutoCloseable{
 		Map<MessageQueue, TopicSubscription> desired = new HashMap<>();
 		for (TopicSubscription topicSubscription : topicSubscriptions) {
 			List<MessageQueue> queues = nameServerClient.getQueues(topicSubscription.topic);
-			if (queues.isEmpty()) throw new IllegalStateException("Topic 暂无可用队列：" + topicSubscription.topic());
 			List<String> members = nameServerClient.queryConsumerIds(group, topicSubscription.topic());
 			for (MessageQueue queue : queueAllocator.allocate(queues, members, consumerId)) {
 				desired.put(queue, topicSubscription);

@@ -89,30 +89,30 @@ public class Consumer implements AutoCloseable{
 		}
 
 		try {
-			List<Runnable> tasks = new ArrayList<>();
 			if (nameServerClient != null) {
 				nameServerClient.connect();
+
 				registeredTopics = topicSubscriptions.stream().map(TopicSubscription::topic).toList();
 				nameServerClient.registerConsumer(group, consumerId, registeredTopics);
 				for (TopicSubscription topic : topicSubscriptions) {
-					List<MessageQueue> queues = nameServerClient.getQueues(topic.topic());
-					if (queues.isEmpty()) throw new IllegalStateException("Topic 暂无可用队列：" + topic.topic());
-					List<String> members = nameServerClient.queryConsumerIds(group, topic.topic());
-					List<MessageQueue> assigned = queueAllocator.allocate(queues, members, consumerId);
-					for (MessageQueue queue : assigned) {
-						Subscription subscription = new Subscription(queue.topic(), queue.queueId(), topic.maxCount(), topic.listener());
-						tasks.add(() -> consume(subscription, queue.brokerAddress()));
+					if (nameServerClient.getQueues(topic.topic()).isEmpty()) {
+						throw new IllegalStateException(
+							"Topic 暂无可用队列：" + topic.topic()
+						);
 					}
 				}
-				tasks.add(this::maintainRegistration);
+				state = State.STARTED;
+				refreshAssignments();
+				executor.submit(this::maintainRegistration);
+
 			} else {
 				if (ownsClient) client.start();
+				state = State.STARTED;
 				for (Subscription subscription : subscriptions) {
-					tasks.add(() -> consume(subscription, null));
+					executor.submit(() -> consume(subscription, null));
 				}
 			}
-			state = State.STARTED;
-			for (Runnable task : tasks) executor.submit(task);
+
 		} catch (Exception e) {
 			try { close(); } catch (Exception closeError) { e.addSuppressed(closeError); }
 			throw e;

@@ -1,7 +1,13 @@
 package org.tiny.mq.client.product;
 
+import java.net.ConnectException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
 import org.tiny.mq.client.internal.BrokerClient;
 import org.tiny.mq.client.internal.BrokerClientCache;
 import org.tiny.mq.client.namesrv.NameServerClient;
@@ -13,6 +19,7 @@ import org.tiny.mq.common.protocol.request.CreateTopicRequest;
 import org.tiny.mq.common.protocol.request.SendMessageRequest;
 import org.tiny.mq.common.protocol.response.SendMessageResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
+import org.tiny.mq.remoting.transport.RemotingConnectionException;
 
 public class Producer implements AutoCloseable {
     private final BrokerClient brokerClient;
@@ -22,6 +29,10 @@ public class Producer implements AutoCloseable {
     private final QueueSelector queueSelector = new QueueSelector();
     private boolean connected;
     private boolean closed;
+
+    private static final long ROUTE_TTL_NANOS = TimeUnit.SECONDS.toNanos(30);
+    private record CachedRoute(List<MessageQueue> queues, long loadedAtNanos) {}
+    private final Map<String, CachedRoute> topicRoutes = new HashMap<>();
 
     public Producer(String host, int port, long timeoutMillis) {
         this(new BrokerClient(host, port, timeoutMillis), true, null, timeoutMillis);
@@ -38,6 +49,19 @@ public class Producer implements AutoCloseable {
         this.ownsClient = ownsClient;
         this.nameServerClient = nameServerClient;
         this.brokerClients = nameServerClient == null ? null : new BrokerClientCache(timeoutMillis);
+    }
+
+    private List<MessageQueue> getQueuesForSend(String topic) throws Exception {
+        CachedRoute cached = topicRoutes.get(topic);
+        if (cached != null && System.nanoTime() - cached.loadedAtNanos() < ROUTE_TTL_NANOS) {
+            return cached.queues();
+        }
+        topicRoutes.remove(topic);
+        List<MessageQueue> queues = getQueues(topic);
+        if (!queues.isEmpty()) {
+            topicRoutes.put(topic, new CachedRoute(List.copyOf(queues), System.nanoTime()));
+        }
+        return queues;
     }
 
     public static Producer withBroker(String host, int port, long timeoutMillis) {
@@ -65,8 +89,13 @@ public class Producer implements AutoCloseable {
     /** NameServer 模式：查询路由并轮询选择队列。 */
     public synchronized long send(String topic, byte[] body) throws Exception {
         requireConnected();
-        MessageQueue queue = queueSelector.select(topic, getQueues(topic));
-        return sendMessage(queue.brokerAddress(), topic, queue.queueId(), body);
+        MessageQueue queue = queueSelector.select(topic, getQueuesForSend(topic));
+	    try {
+		    return sendMessage(queue.brokerAddress(), topic, queue.queueId(), body);
+	    } catch (ConnectException | RemotingConnectionException | TimeoutException e) {
+          topicRoutes.remove(topic);
+          throw e;
+	    }
     }
 
     private long sendMessage(String address, String topic, int queueId, byte[] body) throws Exception {

@@ -103,11 +103,13 @@ public class RoutedProducerIntegrationTest {
                 first.close();
                 try (NameServerApplication replacement = new NameServerApplication(port, new NameServerConfig())) {
                     replacement.start();
-                    assertThrows(RemotingConnectionException.class, () -> producer.send("orders", new byte[]{2}));
+                    assertEquals(0, producer.send("orders", new byte[]{2}));
+                    assertArrayEquals(new byte[]{2}, store.read("orders", 1, 0, 1).get(0).getBody());
+
+                    assertThrows(RemotingConnectionException.class, () -> producer.getQueues("orders"));
                     assertTrue(producer.getQueues("orders").isEmpty());
                     registerAt(replacement, broker.getLocalPort());
-                    assertEquals(0, producer.send("orders", new byte[]{3}));
-                    assertArrayEquals(new byte[]{3}, store.read("orders", 1, 0, 1).get(0).getBody());
+                    assertEquals(2, producer.getQueues("orders").size());
                 }
             }
         }

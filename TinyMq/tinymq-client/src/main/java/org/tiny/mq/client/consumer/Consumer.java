@@ -46,6 +46,12 @@ public class Consumer implements AutoCloseable{
 	private final QueueAllocator queueAllocator = new QueueAllocator();
 	private final Map<MessageQueue, QueueTask> runningQueues = new HashMap<>();
 
+	private record CachedRoute(List<MessageQueue> queues, long loadedAtNanos) {}
+
+	private static final long ROUTE_TTL_NANOS = TimeUnit.SECONDS.toNanos(30);
+	private final Map<String, CachedRoute> topicRoutes = new HashMap<>();
+
+
 	private record TopicSubscription(String topic, int maxCount, MessageListener listener) {}
 	private final List<TopicSubscription> topicSubscriptions = new ArrayList<>();
 	private final List<Subscription> subscriptions = new ArrayList<>();
@@ -83,6 +89,24 @@ public class Consumer implements AutoCloseable{
 		return new Consumer(group, null, false, new NameServerClient(host, port, timeoutMillis), timeoutMillis);
 	}
 
+	private List<MessageQueue> getQueuesForAssignment(String topic) throws Exception{
+		CachedRoute cached = topicRoutes.get(topic);
+		if (cached != null
+			&& System.nanoTime() - cached.loadedAtNanos() < ROUTE_TTL_NANOS) {
+			return cached.queues();
+		}
+
+		List<MessageQueue> queues = nameServerClient.getQueues(topic);
+		if (queues.isEmpty()) {
+			topicRoutes.remove(topic);
+			return List.of();
+		}
+
+		List<MessageQueue> snapshot = List.copyOf(queues);
+		topicRoutes.put(topic, new CachedRoute(snapshot, System.nanoTime()));
+		return snapshot;
+	}
+
 	public synchronized void connect() throws Exception {
 		if (state != State.NEW) {
 			throw new IllegalStateException("Consumer 只能启动一次");
@@ -95,7 +119,7 @@ public class Consumer implements AutoCloseable{
 				registeredTopics = topicSubscriptions.stream().map(TopicSubscription::topic).toList();
 				nameServerClient.registerConsumer(group, consumerId, registeredTopics);
 				for (TopicSubscription topic : topicSubscriptions) {
-					if (nameServerClient.getQueues(topic.topic()).isEmpty()) {
+					if (getQueuesForAssignment(topic.topic).isEmpty()) {
 						throw new IllegalStateException(
 							"Topic 暂无可用队列：" + topic.topic()
 						);
@@ -248,7 +272,7 @@ public class Consumer implements AutoCloseable{
 
 		Map<MessageQueue, TopicSubscription> desired = new HashMap<>();
 		for (TopicSubscription topicSubscription : topicSubscriptions) {
-			List<MessageQueue> queues = nameServerClient.getQueues(topicSubscription.topic);
+			List<MessageQueue> queues = getQueuesForAssignment(topicSubscription.topic);
 			List<String> members = nameServerClient.queryConsumerIds(group, topicSubscription.topic());
 			for (MessageQueue queue : queueAllocator.allocate(queues, members, consumerId)) {
 				desired.put(queue, topicSubscription);

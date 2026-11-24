@@ -305,6 +305,8 @@ public class Consumer implements AutoCloseable{
 		String topic = subscription.topic();
 		int queueId = subscription.queueId();
 
+		long failedOffset = -1;
+		int failedAttempts = 0;
 
 		while (state == State.STARTED
 			&& !Thread.currentThread().isInterrupted() && !task.stopRequested) {
@@ -329,7 +331,25 @@ public class Consumer implements AutoCloseable{
 					}
 
 					// 处理失败会抛异常，不会提交该消息的位点。
-					subscription.listener().onMessage(message);
+					try {
+						subscription.listener().onMessage(message);
+					} catch (InterruptedException e) {
+						throw e;
+					} catch (Exception e) {
+						if (failedOffset != offset) {
+							failedOffset = offset;
+							failedAttempts = 0;
+						}
+						failedAttempts++;
+						LOGGER.warning("消息处理失败，topic=" + topic
+							+ ", queueId=" + queueId
+							+ ", offset=" + offset
+							+ ", attempts=" + failedAttempts);
+						throw e;
+					}
+
+					failedOffset = -1;
+					failedAttempts = 0;
 
 					// 成功后提交下一条消息的 offset。
 					commitOffset(address, topic, queueId, offset + 1);

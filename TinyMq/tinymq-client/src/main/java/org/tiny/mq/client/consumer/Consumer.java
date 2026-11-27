@@ -21,6 +21,7 @@ import org.tiny.mq.common.message.Message;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.request.CommitConsumerOffsetRequest;
+import org.tiny.mq.common.protocol.request.MoveToDlqRequest;
 import org.tiny.mq.common.protocol.request.PullMessageRequest;
 import org.tiny.mq.common.protocol.request.QueryConsumerOffsetRequest;
 import org.tiny.mq.common.protocol.response.PullMessageResponse;
@@ -46,6 +47,8 @@ public class Consumer implements AutoCloseable{
 	private final QueueAllocator queueAllocator = new QueueAllocator();
 	private final Map<MessageQueue, QueueTask> runningQueues = new HashMap<>();
 
+	private ConsumerConfig config = ConsumerConfig.DEFAULT;
+
 	private record CachedRoute(List<MessageQueue> queues, long loadedAtNanos) {}
 
 	private static final long ROUTE_TTL_NANOS = TimeUnit.SECONDS.toNanos(30);
@@ -60,6 +63,15 @@ public class Consumer implements AutoCloseable{
 
 	private final ExecutorService executor =
 		Executors.newVirtualThreadPerTaskExecutor();
+
+	public void setMaxAttempts(int maxAttempts) {
+		setConfig(new ConsumerConfig(maxAttempts));
+	}
+
+	public synchronized void setConfig(ConsumerConfig config) {
+		if (state != State.NEW) throw new IllegalStateException("只能在启动前配置 Consumer");
+		this.config = Objects.requireNonNull(config, "config");
+	}
 
 	/** 使用外部管理的连接；调用方负责启动和关闭该连接。 */
 	public Consumer(String group, BrokerClient client) {
@@ -307,11 +319,19 @@ public class Consumer implements AutoCloseable{
 
 		long failedOffset = -1;
 		int failedAttempts = 0;
+		int maxAttempts = config.maxAttempts();
+		MoveToDlqRequest pendingMove = null;
 
 		while (state == State.STARTED
 			&& !Thread.currentThread().isInterrupted() && !task.stopRequested) {
 			// 拉取、处理、提交位点
 			try {
+				if (pendingMove != null) {
+					request(address, RequestCode.MOVE_TO_DLQ, pendingMove);
+					pendingMove = null;
+					failedOffset = -1;
+					failedAttempts = 0;
+				}
 				long offset = queryOffset(address, topic, queueId).getNextOffset();
 				PullMessageResponse response = pull(
 					address, topic,
@@ -330,7 +350,6 @@ public class Consumer implements AutoCloseable{
 						return;
 					}
 
-					// 处理失败会抛异常，不会提交该消息的位点。
 					try {
 						subscription.listener().onMessage(message);
 					} catch (InterruptedException e) {
@@ -340,11 +359,17 @@ public class Consumer implements AutoCloseable{
 							failedOffset = offset;
 							failedAttempts = 0;
 						}
-						failedAttempts++;
+						if (failedAttempts < Integer.MAX_VALUE) failedAttempts++;
 						LOGGER.warning("消息处理失败，topic=" + topic
 							+ ", queueId=" + queueId
 							+ ", offset=" + offset
 							+ ", attempts=" + failedAttempts);
+						if (maxAttempts > 0 && failedAttempts >= maxAttempts) {
+							String failure = e.toString();
+							pendingMove = new MoveToDlqRequest(group, topic, queueId, offset, failedAttempts,
+								failure.substring(0, Math.min(failure.length(), MoveToDlqRequest.MAX_FAILURE_LENGTH)));
+							break;
+						}
 						throw e;
 					}
 

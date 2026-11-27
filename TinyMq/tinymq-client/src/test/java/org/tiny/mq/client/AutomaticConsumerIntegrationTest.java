@@ -19,6 +19,7 @@ import org.tiny.mq.broker.manager.TopicManager;
 import org.tiny.mq.broker.offset.InMemoryConsumerOffsetStore;
 import org.tiny.mq.broker.processor.BrokerProcessor;
 import org.tiny.mq.broker.store.DefaultMessageStore;
+import org.tiny.mq.broker.store.FileDeadLetterStore;
 import org.tiny.mq.broker.store.FileTopicMetadataStore;
 import org.tiny.mq.client.consumer.Consumer;
 import org.tiny.mq.client.internal.BrokerClient;
@@ -30,6 +31,7 @@ import static org.junit.Assert.*;
 public class AutomaticConsumerIntegrationTest {
     @ClassRule public static TemporaryFolder directory = new TemporaryFolder();
     private static DefaultMessageStore store;
+    private static FileDeadLetterStore deadLetters;
     private static RemotingServer server;
     private static BrokerClient sharedClient;
     private static Producer producer;
@@ -39,7 +41,9 @@ public class AutomaticConsumerIntegrationTest {
         TopicManager manager = new TopicManager(store,
             new FileTopicMetadataStore(directory.getRoot().toPath()));
         manager.load();
-        BrokerProcessor processor = new BrokerProcessor(store, new InMemoryConsumerOffsetStore(), manager);
+        deadLetters = new FileDeadLetterStore(directory.getRoot().toPath());
+        BrokerProcessor processor = new BrokerProcessor(store, new InMemoryConsumerOffsetStore(), manager,
+            () -> {}, deadLetters);
         server = new RemotingServer(0, () -> new BrokerHandler(processor));
         try {
             server.start();
@@ -122,6 +126,33 @@ public class AutomaticConsumerIntegrationTest {
             assertTrue("second message not processed after retry", secondHandled.await(10, TimeUnit.SECONDS));
             awaitOffset(consumer, "auto-retry", 2);
             assertEquals(List.of("first", "first", "second"), handled);
+        }
+    }
+
+    @Test public void exhaustedMessageGoesToDeadLettersBeforeConsumingNextMessage() throws Exception {
+        String topic = "auto-dead-letter";
+        String group = "dead-letter-group";
+        producer.createTopic(topic, 1);
+        producer.send(topic, 0, bytes("bad"));
+        producer.send(topic, 0, bytes("good"));
+        List<String> handled = new CopyOnWriteArrayList<>();
+        try (Consumer consumer = new Consumer(group, sharedClient)) {
+            consumer.setMaxAttempts(3);
+            consumer.subscribe(topic, 0, 10, message -> {
+                String body = text(message.getBody());
+                handled.add(body);
+                if (body.equals("bad")) throw new IllegalStateException("expected failure");
+            });
+            consumer.connect();
+            awaitOffset(consumer, topic, 2);
+            assertEquals(List.of("bad", "bad", "bad", "good"), handled);
+
+            var key = new FileDeadLetterStore.Key(group, topic, 0, 0);
+            var deadLetter = deadLetters.find(key).orElseThrow();
+            assertEquals(key, deadLetter.source());
+            assertEquals(3, deadLetter.attempts());
+            assertTrue(deadLetter.failure().contains("expected failure"));
+            assertArrayEquals(bytes("bad"), deadLetter.message().getBody());
         }
     }
 

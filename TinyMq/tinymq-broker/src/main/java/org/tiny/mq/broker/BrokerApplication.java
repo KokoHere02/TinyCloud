@@ -17,6 +17,7 @@ import org.tiny.mq.broker.manager.TopicManager;
 import org.tiny.mq.broker.offset.ConsumerOffsetStore;
 import org.tiny.mq.broker.offset.FileConsumerOffsetStore;
 import org.tiny.mq.broker.processor.BrokerProcessor;
+import org.tiny.mq.broker.store.FileDeadLetterStore;
 import org.tiny.mq.broker.store.FileMessageStore;
 import org.tiny.mq.broker.store.FileTopicMetadataStore;
 import org.tiny.mq.remoting.transport.RemotingServer;
@@ -41,7 +42,7 @@ public class BrokerApplication {
 			BrokerRegistrationService registration = new BrokerRegistrationService(config, nameServerClient,
 				UUID.randomUUID().toString(), manager);
 			BrokerProcessor processor = new BrokerProcessor(messageStore, offsetStore, manager,
-        registration::onTopicChanged);
+				registration::onTopicChanged, new FileDeadLetterStore(dataDir));
 			int workers = Math.clamp(Runtime.getRuntime().availableProcessors(), 2, 16);
 			ThreadPoolExecutor executor = new ThreadPoolExecutor(workers, workers, 0, TimeUnit.SECONDS,
 				new ArrayBlockingQueue<>(1024), new ThreadPoolExecutor.AbortPolicy());

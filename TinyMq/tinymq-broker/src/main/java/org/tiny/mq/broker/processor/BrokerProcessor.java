@@ -3,6 +3,9 @@ package org.tiny.mq.broker.processor;
 import org.tiny.mq.broker.exception.TopicNotFoundException;
 import org.tiny.mq.broker.manager.TopicManager;
 import org.tiny.mq.broker.offset.ConsumerOffsetStore;
+import org.tiny.mq.broker.store.FileDeadLetterStore;
+import org.tiny.mq.broker.store.FileDeadLetterStore.DeadLetter;
+import org.tiny.mq.broker.store.FileDeadLetterStore.Key;
 import org.tiny.mq.broker.store.MessageStore;
 
 import java.io.IOException;
@@ -13,6 +16,7 @@ import java.util.logging.Logger;
 
 import org.tiny.mq.common.protocol.request.CommitConsumerOffsetRequest;
 import org.tiny.mq.common.protocol.request.CreateTopicRequest;
+import org.tiny.mq.common.protocol.request.MoveToDlqRequest;
 import org.tiny.mq.common.message.Message;
 import org.tiny.mq.common.protocol.ProtocolLimits;
 import org.tiny.mq.common.protocol.request.PullMessageRequest;
@@ -38,6 +42,7 @@ public final class BrokerProcessor {
 	private final ConsumerOffsetStore offsetStore;
 	private final TopicManager topicManager;
 	private final Runnable topicChanged;
+	private final FileDeadLetterStore deadLetterStore;
 
 	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager) {
 		this(messageStore, offsetStore, topicManager, () -> {});
@@ -45,10 +50,16 @@ public final class BrokerProcessor {
 
 	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager,
 			Runnable topicChanged) {
+		this(messageStore, offsetStore, topicManager, topicChanged, null);
+	}
+
+	public BrokerProcessor(MessageStore messageStore, ConsumerOffsetStore offsetStore, TopicManager topicManager,
+			Runnable topicChanged, FileDeadLetterStore deadLetterStore) {
 		this.messageStore = messageStore;
 		this.offsetStore = offsetStore;
 		this.topicManager = topicManager;
 		this.topicChanged = java.util.Objects.requireNonNull(topicChanged, "topicChanged");
+		this.deadLetterStore = deadLetterStore;
 	}
 
 	public RemotingCommand process(RemotingCommand request) {
@@ -60,6 +71,7 @@ public final class BrokerProcessor {
 				case RequestCode.PULL_MESSAGE -> pullMessage(request);
 				case RequestCode.QUERY_CONSUMER_OFFSET -> queryConsumerOffset(request);
 				case RequestCode.COMMIT_CONSUMER_OFFSET -> commitConsumerOffset(request);
+				case RequestCode.MOVE_TO_DLQ -> moveToDeadLetter(request);
 				default -> error(request, ResponseCode.INVALID_REQUEST, "未知请求类型");
 			};
 
@@ -93,11 +105,25 @@ public final class BrokerProcessor {
 		if (data.getQueueId() == null) {
 			throw new IllegalArgumentException("queueId 不能为空");
 		}
-		messageStore.getMaxOffset(data.getTopic(), data.getQueueId());
-		long nextOffset = offsetStore.queryOffset(data.getGroup(), data.getTopic(), data.getQueueId());
+		long maxOffset = messageStore.getMaxOffset(data.getTopic(), data.getQueueId());
+		long nextOffset = queryOffset(data.getGroup(), data.getTopic(), data.getQueueId(), maxOffset);
 		QueryConsumerOffsetResponse response = new QueryConsumerOffsetResponse(nextOffset);
 		byte[] encode = JsonCodec.encode(response);
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), encode);
+	}
+
+	private long queryOffset(String group, String topic, int queueId, long maxOffset) throws IOException {
+		synchronized (offsetStore) {
+			long storedOffset = offsetStore.queryOffset(group, topic, queueId);
+			long nextOffset = storedOffset;
+			// 死信写入后如果位点提交失败，下次查询先补交再把位点交给消费者。
+			while (deadLetterStore != null && nextOffset < maxOffset
+					&& deadLetterStore.contains(new Key(group, topic, queueId, nextOffset))) {
+				nextOffset++;
+			}
+			if (nextOffset > storedOffset) offsetStore.commitOffset(group, topic, queueId, nextOffset);
+			return nextOffset;
+		}
 	}
 
 	private RemotingCommand commitConsumerOffset(RemotingCommand remotingCommand) throws IOException {
@@ -126,8 +152,50 @@ public final class BrokerProcessor {
 		if (data.getNextOffset() < 0 || data.getNextOffset() > messageStore.getMaxOffset(data.getTopic(), data.getQueueId())) {
 			throw new IllegalArgumentException("nextOffset 不合法");
 		}
-		offsetStore.commitOffset(data.getGroup(), data.getTopic(), data.getQueueId(), data.getNextOffset());
+		synchronized (offsetStore) {
+			offsetStore.commitOffset(data.getGroup(), data.getTopic(), data.getQueueId(), data.getNextOffset());
+		}
 		return new RemotingCommand(ResponseCode.SUCCESS, remotingCommand.getRequestId(), null);
+	}
+
+	private RemotingCommand moveToDeadLetter(RemotingCommand request) throws IOException {
+		if (deadLetterStore == null) {
+			return error(request, ResponseCode.INTERNAL_ERROR, "Broker 未配置死信存储");
+		}
+		byte[] body = request.getBody();
+		if (body == null || body.length == 0) {
+			throw new IllegalArgumentException("请求体不能为空");
+		}
+		MoveToDlqRequest data;
+		try {
+			data = JsonCodec.decode(body, MoveToDlqRequest.class);
+		} catch (JacksonException | IOException e) {
+			throw new IllegalArgumentException("请求体格式不合法", e);
+		}
+		if (data == null || data.group() == null || data.group().isBlank()
+				|| data.topic() == null || data.topic().isBlank() || data.queueId() == null || data.queueId() < 0
+				|| data.offset() == null || data.offset() < 0 || data.offset() >= Integer.MAX_VALUE
+				|| data.attempts() <= 0 || data.failure() == null
+				|| data.failure().length() > MoveToDlqRequest.MAX_FAILURE_LENGTH) {
+			throw new IllegalArgumentException("死信转移参数不合法");
+		}
+
+		Key key = new Key(data.group(), data.topic(), data.queueId(), data.offset());
+		synchronized (offsetStore) {
+			long nextOffset = offsetStore.queryOffset(key.group(), key.topic(), key.queueId());
+			if (nextOffset < key.offset()) {
+				throw new IllegalArgumentException("只能转移当前消费位点上的消息");
+			}
+			if (nextOffset == key.offset()) {
+				if (!deadLetterStore.contains(key)) {
+					List<Message> messages = messageStore.read(key.topic(), key.queueId(), (int) key.offset(), 1);
+					if (messages.isEmpty()) throw new IllegalArgumentException("原消息不存在");
+					deadLetterStore.putIfAbsent(new DeadLetter(key, messages.getFirst(), data.attempts(), data.failure()));
+				}
+				offsetStore.commitOffset(key.group(), key.topic(), key.queueId(), key.offset() + 1);
+			}
+		}
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), null);
 	}
 
 

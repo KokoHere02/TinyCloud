@@ -24,6 +24,7 @@ public final  class RequestCode {
 
 	public static final int MOVE_TO_DLQ = 14;
 	public static final int QUERY_DLQ = 15;
+	public static final int GET_DEAD_LETTER = 16;
 
 
 }

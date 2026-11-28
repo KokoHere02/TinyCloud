@@ -76,7 +76,7 @@ public class PersistentBrokerIntegrationTest {
         }
     }
 
-    @Test public void deadLetterCursorContinuesOnSameBrokerDataAfterRestart() throws Exception {
+    @Test public void deadLetterPageAndDetailsSurviveBrokerRestart() throws Exception {
         Path data = directory.getRoot().toPath();
         String cursor;
         Set<Long> offsets = new HashSet<>();
@@ -87,7 +87,7 @@ public class PersistentBrokerIntegrationTest {
             producer.connect();
             producer.createTopic("orders", 1);
             for (long offset = 0; offset < 3; offset++) {
-                producer.send("orders", 0, new byte[]{1});
+                producer.send("orders", 0, new byte[]{(byte) offset, (byte) 0xff});
                 client.request(RequestCode.MOVE_TO_DLQ,
                     new MoveToDlqRequest("workers", "orders", 0, offset, 3, "failed"));
             }
@@ -112,6 +112,9 @@ public class PersistentBrokerIntegrationTest {
             BrokerException invalid = assertThrows(BrokerException.class,
                 () -> client.listDeadLetters("workers", "invalid-cursor", 2));
             assertEquals(ResponseCode.INVALID_REQUEST, invalid.getResponseCode());
+            BrokerException invalidDetail = assertThrows(BrokerException.class,
+                () -> client.getDeadLetter("workers", "orders", 0, -1));
+            assertEquals(ResponseCode.INVALID_REQUEST, invalidDetail.getResponseCode());
         }
 
         try (TestBroker broker = new TestBroker(data);
@@ -119,9 +122,19 @@ public class PersistentBrokerIntegrationTest {
             client.start();
             var page = client.listDeadLetters("workers", cursor, 2);
             assertEquals(1, page.getItems().size());
-            assertTrue(offsets.add(page.getItems().getFirst().offset()));
+            var item = page.getItems().getFirst();
+            assertTrue(offsets.add(item.offset()));
             assertEquals(Set.of(0L, 1L, 2L), offsets);
             assertNull(page.getNextCursor());
+
+            var detail = client.getDeadLetter("workers", item.topic(), item.queueId(), item.offset()).orElseThrow();
+            assertEquals(3, detail.attempts());
+            assertEquals("failed", detail.failure());
+            assertArrayEquals(new byte[]{(byte) item.offset(), (byte) 0xff}, detail.body());
+
+            var other = client.getDeadLetter("other-workers", "orders", 0, 0).orElseThrow();
+            assertEquals("other failure", other.failure());
+            assertTrue(client.getDeadLetter("other-workers", "orders", 0, 1).isEmpty());
         }
     }
 

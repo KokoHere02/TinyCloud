@@ -20,9 +20,12 @@ import org.tiny.mq.common.protocol.request.MoveToDlqRequest;
 import org.tiny.mq.common.message.Message;
 import org.tiny.mq.common.protocol.ProtocolLimits;
 import org.tiny.mq.common.protocol.request.PullMessageRequest;
+import org.tiny.mq.common.protocol.request.QueryDeadLetterRequest;
 import org.tiny.mq.common.protocol.response.PullMessageResponse;
 import org.tiny.mq.common.protocol.request.QueryConsumerOffsetRequest;
 import org.tiny.mq.common.protocol.response.QueryConsumerOffsetResponse;
+import org.tiny.mq.common.protocol.response.QueryDeadLetterResponse;
+import org.tiny.mq.common.protocol.response.QueryDeadLetterResponse.DeadLetterSummary;
 import org.tiny.mq.common.protocol.RemotingCommand;
 import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.ResponseCode;
@@ -37,6 +40,8 @@ import tools.jackson.core.JacksonException;
  */
 public final class BrokerProcessor {
 	private static final Logger LOGGER = Logger.getLogger(BrokerProcessor.class.getName());
+	private static final int DEFAULT_DEAD_LETTER_PAGE_SIZE = 20;
+	private static final int MAX_DEAD_LETTER_PAGE_SIZE = 50;
 
 	private final MessageStore messageStore;
 	private final ConsumerOffsetStore offsetStore;
@@ -72,6 +77,7 @@ public final class BrokerProcessor {
 				case RequestCode.QUERY_CONSUMER_OFFSET -> queryConsumerOffset(request);
 				case RequestCode.COMMIT_CONSUMER_OFFSET -> commitConsumerOffset(request);
 				case RequestCode.MOVE_TO_DLQ -> moveToDeadLetter(request);
+				case RequestCode.QUERY_DLQ -> queryDeadLetter(request);
 				default -> error(request, ResponseCode.INVALID_REQUEST, "未知请求类型");
 			};
 
@@ -83,6 +89,49 @@ public final class BrokerProcessor {
 			LOGGER.log(Level.SEVERE, "处理 Broker 请求失败，code=" + request.getCode(), e);
 			return error(request, ResponseCode.INTERNAL_ERROR, "服务端处理失败");
 		}
+	}
+
+	private RemotingCommand queryDeadLetter(RemotingCommand request) throws IOException {
+		if (deadLetterStore == null) {
+			return error(request, ResponseCode.INTERNAL_ERROR, "Broker 未配置死信存储");
+		}
+		byte[] body = request.getBody();
+		if (body == null || body.length == 0) {
+			throw new IllegalArgumentException("请求体不能为空");
+		}
+		QueryDeadLetterRequest data;
+		try {
+			data = JsonCodec.decode(body, QueryDeadLetterRequest.class);
+		} catch (JacksonException | IOException e) {
+			throw new IllegalArgumentException("请求体格式不合法", e);
+		}
+		if (data == null) {
+			throw new IllegalArgumentException("请求体不能为空");
+		}
+		int limit = data.getLimit() == null ? DEFAULT_DEAD_LETTER_PAGE_SIZE
+			: Math.min(data.getLimit(), MAX_DEAD_LETTER_PAGE_SIZE);
+		var page = deadLetterStore.listDeadLetters(data.getGroup(), data.getCursor(), limit);
+		List<DeadLetterSummary> summaries = new ArrayList<>(page.entries().size());
+		RemotingCommand response = deadLetterListResponse(request, summaries, null);
+		for (var entry : page.entries()) {
+			Key source = entry.source();
+			summaries.add(new DeadLetterSummary(source.topic(), source.queueId(), source.offset(),
+				entry.attempts(), entry.failure()));
+			String nextCursor = summaries.size() < page.entries().size() || page.hasMore() ? entry.cursor() : null;
+			RemotingCommand candidate = deadLetterListResponse(request, summaries, nextCursor);
+			if (JsonCodec.encode(candidate).length > ProtocolLimits.MAX_FRAME_BYTES) {
+				if (summaries.size() == 1) throw new IllegalArgumentException("单条死信摘要超过响应大小上限");
+				break;
+			}
+			response = candidate;
+		}
+		return response;
+	}
+
+	private RemotingCommand deadLetterListResponse(RemotingCommand request, List<DeadLetterSummary> items,
+			String nextCursor) {
+		byte[] body = JsonCodec.encode(new QueryDeadLetterResponse(items, nextCursor));
+		return new RemotingCommand(ResponseCode.SUCCESS, request.getRequestId(), body);
 	}
 
 	private RemotingCommand queryConsumerOffset(RemotingCommand remotingCommand) throws IOException {

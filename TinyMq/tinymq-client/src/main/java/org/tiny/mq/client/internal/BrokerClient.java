@@ -2,7 +2,10 @@ package org.tiny.mq.client.internal;
 
 import org.tiny.mq.client.exception.BrokerException;
 import org.tiny.mq.common.protocol.RemotingCommand;
+import org.tiny.mq.common.protocol.RequestCode;
 import org.tiny.mq.common.protocol.ResponseCode;
+import org.tiny.mq.common.protocol.request.QueryDeadLetterRequest;
+import org.tiny.mq.common.protocol.response.QueryDeadLetterResponse;
 import org.tiny.mq.remoting.codec.JsonCodec;
 import org.tiny.mq.remoting.transport.RemotingClient;
 
@@ -42,6 +45,16 @@ public class BrokerClient implements AutoCloseable  {
 		}
 
 		return response;
+	}
+
+	/** 查询当前 Broker 的死信。cursor 为 null 时从第一页开始。 */
+	public QueryDeadLetterResponse listDeadLetters(String group, String cursor, Integer limit) throws Exception {
+		QueryDeadLetterRequest query = new QueryDeadLetterRequest();
+		query.setGroup(group);
+		query.setCursor(cursor);
+		query.setLimit(limit);
+		RemotingCommand response = request(RequestCode.QUERY_DLQ, query);
+		return JsonCodec.decode(response.getBody(), QueryDeadLetterResponse.class);
 	}
 
 	@Override
